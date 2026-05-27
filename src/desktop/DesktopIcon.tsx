@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { useState } from "react";
 import { ICON_BOX_W } from "./desktopConfig";
 import { AppIcon } from "./icons";
+import { useViewport } from "./useViewport";
 
 function DesktopIconThumb({
   icon,
@@ -55,10 +56,12 @@ export function DesktopIcon({
   onContextMenu: (e: React.MouseEvent) => void;
   onPointerDown: (e: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
+  const { isMobile } = useViewport();
+
   return (
     <button
       type="button"
-      style={{ width: boxWidth }}
+      style={{ width: boxWidth, touchAction: "none" }}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.stopPropagation();
@@ -67,7 +70,7 @@ export function DesktopIcon({
       }}
       onClick={(e) => {
         e.stopPropagation();
-        if (e.detail === 2) onOpen();
+        if (isMobile || e.detail === 2) onOpen();
       }}
       onDoubleClick={(e) => {
         e.preventDefault();
@@ -85,7 +88,7 @@ export function DesktopIcon({
         isDragging && "opacity-90",
         dropHighlight && "bg-[#107c10]/45 ring-2 ring-[#107c10] scale-105"
       )}
-      title={dropHighlight ? "Solte para excluir" : "Duplo clique para abrir"}
+      title={dropHighlight ? "Solte para excluir" : isMobile ? "Toque para abrir" : "Duplo clique para abrir"}
     >
       <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden drop-shadow">
         <DesktopIconThumb icon={icon} thumbnailSrc={thumbnailSrc} size={32} />

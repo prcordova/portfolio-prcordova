@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { ContextMenu, type ContextMenuState } from "./ContextMenu";
 import { CustomAlert } from "./CustomAlert";
+import { ToastAlerts } from "./ToastAlerts";
 import { DesktopIcon } from "./DesktopIcon";
 import {
   cellToPixel,
@@ -121,7 +122,7 @@ export function DesktopSurface() {
   }, [windowDragActive]);
 
   useEffect(() => {
-    const onMove = (e: MouseEvent) => {
+    const onMove = (e: PointerEvent) => {
       if (useUiStore.getState().windowDragActive) return;
 
       const currentDrag = dragRef.current;
@@ -225,11 +226,13 @@ export function DesktopSurface() {
       setRecycleDropHover(false);
     };
 
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
     return () => {
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
     };
   }, [icons, applyIconDrop, grid, trashIcon, windows, closeWindow, showAlert]);
 
@@ -244,7 +247,7 @@ export function DesktopSurface() {
     setMarquee({ x1: clientX, y1: clientY, x2: clientX, y2: clientY });
   };
 
-  const handleBackdropMouseDown = (e: React.MouseEvent) => {
+  const handleBackdropPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     beginDesktopInteraction(e.clientX, e.clientY);
@@ -297,7 +300,7 @@ export function DesktopSurface() {
         data-desktop-backdrop
         className="absolute inset-0"
         style={{ zIndex: Z_DESKTOP_BACKDROP }}
-        onMouseDown={handleBackdropMouseDown}
+        onPointerDown={handleBackdropPointerDown}
         onContextMenu={handleBackdropContextMenu}
         aria-hidden
       />
@@ -406,6 +409,7 @@ export function DesktopSurface() {
         </div>
       ) : null}
       <ContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} />
+      <ToastAlerts />
       <CustomAlert />
     </div>
   );

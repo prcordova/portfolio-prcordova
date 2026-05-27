@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { useEffect, useMemo, useState } from "react";
 import { useDesktopStore } from "./store";
+import { useUiStore } from "./uiStore";
 import { AppIcon } from "./icons";
 
 function pad2(n: number) {
@@ -15,6 +16,7 @@ export function Taskbar() {
   const open = useDesktopStore((s) => s.open);
   const minimizeAll = useDesktopStore((s) => s.minimizeAll);
   const focusDesktop = useDesktopStore((s) => s.focusDesktop);
+  const showAvisosCascade = useUiStore((s) => s.showAvisosCascade);
 
   const [startOpen, setStartOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
@@ -79,9 +81,12 @@ export function Taskbar() {
         <div className="flex items-center gap-1">
           <button
             type="button"
-            className="hidden h-9 rounded px-2 text-[12px] text-white/80 hover:bg-white/10 md:block"
-            title="Avisos (mock)"
-            onClick={() => open("recycleBin", { id: "recycle", title: "Lixeira" })}
+            className="h-9 rounded px-2 text-[11px] text-white/80 hover:bg-white/10 sm:text-[12px]"
+            title="Avisos de segurança"
+            onClick={() => {
+              setStartOpen(false);
+              showAvisosCascade();
+            }}
           >
             Avisos
           </button>
