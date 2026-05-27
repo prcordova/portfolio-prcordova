@@ -46,7 +46,9 @@ export function computeVisibleIcons(state: DesktopIconsPersist): DesktopIconMode
 
   for (const builtin of INITIAL_DESKTOP_ICONS) {
     if (trashed.has(builtin.id)) continue;
-    merged.push(byId.get(builtin.id) ?? builtin);
+    const entry = byId.get(builtin.id) ?? builtin;
+    if (!isRootDesktopIcon(entry)) continue;
+    merged.push(entry);
     byId.delete(builtin.id);
   }
 
@@ -64,7 +66,23 @@ export function getFolderChildren(state: DesktopIconsPersist, folderId: string):
     ...state.trashedBuiltinIds,
     ...state.trashedCustom.map((t) => t.id),
   ]);
-  return state.icons.filter((i) => i.parentId === folderId && !trashed.has(i.id));
+
+  const byId = new Map(state.icons.map((i) => [i.id, i]));
+  const children: DesktopIconModel[] = [];
+
+  for (const icon of state.icons) {
+    if (icon.parentId === folderId && !trashed.has(icon.id)) children.push(icon);
+  }
+
+  for (const builtin of INITIAL_DESKTOP_ICONS) {
+    if (trashed.has(builtin.id)) continue;
+    const entry = byId.get(builtin.id) ?? builtin;
+    if (entry.parentId === folderId && !children.some((c) => c.id === entry.id)) {
+      children.push(entry);
+    }
+  }
+
+  return children;
 }
 
 export function listTrashedItems(state: DesktopIconsPersist): TrashedDesktopIcon[] {

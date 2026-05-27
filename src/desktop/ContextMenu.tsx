@@ -1,15 +1,29 @@
 import clsx from "clsx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ContextMenuItem } from "./contextMenuItems";
 import { useUiStore } from "./uiStore";
+
+type MenuActionHandler = (label: string, parentLabel?: string) => boolean;
 
 export type ContextMenuState = {
   x: number;
   y: number;
   items: ContextMenuItem[];
   /** Retorna true se a ação foi tratada (não exibe alerta meme). */
-  onAction?: (label: string, parentLabel?: string) => boolean;
+  onAction?: MenuActionHandler;
 } | null;
+
+function runMenuAction(
+  label: string,
+  parentLabel: string | undefined,
+  onAction: MenuActionHandler | undefined,
+  onClose: () => void,
+  showUpdateAlert: () => void
+) {
+  const handled = onAction?.(label, parentLabel) ?? false;
+  if (!handled) showUpdateAlert();
+  onClose();
+}
 
 function MenuPanel({
   items,
@@ -17,27 +31,23 @@ function MenuPanel({
   onClose,
   showUpdateAlert,
   className,
-  style,
 }: {
   items: ContextMenuItem[];
-  onAction?: (label: string, parentLabel?: string) => boolean;
+  onAction?: MenuActionHandler;
   onClose: () => void;
   showUpdateAlert: () => void;
   className?: string;
-  style?: React.CSSProperties;
 }) {
   const [openSubmenu, setOpenSubmenu] = useState<string | null>(null);
-  const submenuRef = useRef<HTMLDivElement>(null);
 
   return (
     <div
       className={clsx(
-        "overflow-hidden rounded border border-[#808080] bg-[#f0f0f0] py-1 shadow-[2px_2px_6px_rgba(0,0,0,0.35)]",
+        "min-w-[200px] rounded border border-[#808080] bg-[#f0f0f0] py-1 shadow-[2px_2px_6px_rgba(0,0,0,0.35)]",
         className
       )}
-      style={style}
       role="menu"
-      onMouseLeave={() => setOpenSubmenu(null)}
+      onPointerDown={(e) => e.stopPropagation()}
     >
       {items.map((item, i) =>
         item.type === "separator" ? (
@@ -47,24 +57,29 @@ function MenuPanel({
             key={`${item.label}-${i}`}
             className="relative"
             onMouseEnter={() => {
-              if (item.submenu?.length) setOpenSubmenu(item.label);
+              if (!item.disabled && item.submenu?.length) setOpenSubmenu(item.label);
             }}
           >
             <button
               type="button"
               role="menuitem"
+              aria-haspopup={item.submenu?.length ? "menu" : undefined}
+              aria-expanded={item.submenu?.length ? openSubmenu === item.label : undefined}
               disabled={item.disabled}
-              onClick={() => {
-                if (item.submenu?.length) return;
-                const handled = onAction?.(item.label) ?? false;
-                if (!handled) showUpdateAlert();
-                onClose();
+              onClick={(e) => {
+                e.stopPropagation();
+                if (item.submenu?.length) {
+                  setOpenSubmenu((prev) => (prev === item.label ? null : item.label));
+                  return;
+                }
+                runMenuAction(item.label, undefined, onAction, onClose, showUpdateAlert);
               }}
               className={clsx(
                 "flex w-full items-center gap-2 px-6 py-[5px] text-left text-[12px]",
                 item.disabled
                   ? "cursor-default text-black/45"
-                  : "text-black hover:bg-[#91c9f7] active:bg-[#7eb8ea]"
+                  : "text-black hover:bg-[#91c9f7] active:bg-[#7eb8ea]",
+                !item.disabled && item.submenu?.length && openSubmenu === item.label && "bg-[#91c9f7]"
               )}
             >
               <span className="flex-1">{item.label}</span>
@@ -74,15 +89,18 @@ function MenuPanel({
                 </span>
               ) : null}
             </button>
-            {item.submenu?.length && openSubmenu === item.label ? (
+            {!item.disabled && item.submenu?.length && openSubmenu === item.label ? (
               <div
-                ref={submenuRef}
-                className="absolute left-full top-0 z-[2] ml-0.5 min-w-[200px]"
-                role="menu"
+                className="absolute left-full top-0 z-[20] -ml-px pl-px"
+                role="presentation"
+                onMouseEnter={() => setOpenSubmenu(item.label)}
               >
                 <MenuPanel
                   items={item.submenu}
-                  onAction={(label) => onAction?.(label, item.label) ?? false}
+                  onAction={(label) => {
+                    runMenuAction(label, item.label, onAction, onClose, showUpdateAlert);
+                    return true;
+                  }}
                   onClose={onClose}
                   showUpdateAlert={showUpdateAlert}
                 />
@@ -125,13 +143,17 @@ export function ContextMenu({
         type="button"
         aria-label="Fechar menu"
         className="fixed inset-0 z-[9000] cursor-default bg-transparent"
-        onClick={onClose}
+        onPointerDown={onClose}
         onContextMenu={(e) => {
           e.preventDefault();
           onClose();
         }}
       />
-      <div className="fixed z-[9001]" style={{ left, top, width: menuW, maxWidth: "calc(100vw - 16px)" }}>
+      <div
+        className="fixed z-[9001] overflow-visible"
+        style={{ left, top }}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
         <MenuPanel items={menu.items} onAction={menu.onAction} onClose={onClose} showUpdateAlert={showUpdateAlert} />
       </div>
     </>

@@ -1,5 +1,24 @@
 import type { DesktopIconModel } from "./desktopIcons";
 
+export function isUserDropTargetFolder(icon: DesktopIconModel) {
+  return Boolean(icon.isUserFolder || (icon.userItem && icon.windowType === "folder"));
+}
+
+/** Verifica se `iconId` está dentro da árvore de `ancestorFolderId`. */
+export function isIconInsideFolder(
+  icons: DesktopIconModel[],
+  iconId: string,
+  ancestorFolderId: string
+) {
+  let current: DesktopIconModel | undefined = icons.find((i) => i.id === iconId);
+  while (current?.parentId) {
+    if (current.parentId === ancestorFolderId) return true;
+    const parentId = current.parentId;
+    current = icons.find((i) => i.id === parentId);
+  }
+  return false;
+}
+
 export function isCustomDesktopIcon(icon: DesktopIconModel) {
   return Boolean(
     icon.userItem ||

@@ -22,6 +22,10 @@ import { openIconFileLocation } from "./desktopOpenLocation";
 import { DESKTOP_SORT_LABELS, type DesktopSortBy } from "./desktopSort";
 import { applyDesktopShortcutAt, shortcutResultMessage } from "./desktopShortcutDrop";
 import type { DesktopIconModel } from "./desktopIcons";
+import { useDesktopIconDragStore } from "./desktopIconDragStore";
+import { applyIconDropResult, resolveIconDropAt } from "./desktopIconDrop";
+import { resolveDesktopIcon } from "./desktopIconResolve";
+import { isUserDropTargetFolder } from "./desktopIconUtils";
 import { useDesktopIconsStore, useVisibleDesktopIcons } from "./desktopIconsStore";
 import { useDesktopStore } from "./store";
 import { WindowHost } from "./WindowHost";
@@ -83,10 +87,15 @@ export function DesktopSurface() {
   const focusDesktop = useDesktopStore((s) => s.focusDesktop);
   const { isMobile } = useViewport();
   const windowDragActive = useUiStore((s) => s.windowDragActive);
+  const setWindowDragActive = useUiStore((s) => s.setWindowDragActive);
+  const externalDrag = useDesktopIconDragStore((s) => s.drag);
   const showAlert = useUiStore((s) => s.showAlert);
   const shortcutDragHint = useUiStore((s) => s.shortcutDragHint);
   const icons = useVisibleDesktopIcons();
   const moveIcon = useDesktopIconsStore((s) => s.moveIcon);
+  const moveIconIntoFolder = useDesktopIconsStore((s) => s.moveIconIntoFolder);
+  const moveIconToDesktop = useDesktopIconsStore((s) => s.moveIconToDesktop);
+  const allIcons = useDesktopIconsStore((s) => s.icons);
   const trashIcon = useDesktopIconsStore((s) => s.trashIcon);
   const renameIcon = useDesktopIconsStore((s) => s.renameIcon);
   const setSortBy = useDesktopIconsStore((s) => s.setSortBy);
@@ -106,6 +115,7 @@ export function DesktopSurface() {
   const [dragPos, setDragPos] = useState<{ id: string; x: number; y: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
   const [recycleDropHover, setRecycleDropHover] = useState(false);
+  const [folderDropHover, setFolderDropHover] = useState<string | null>(null);
   const [iconsRefreshing, setIconsRefreshing] = useState(false);
   const [renamingIconId, setRenamingIconId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
@@ -289,8 +299,91 @@ export function DesktopSurface() {
   }, [windowDragActive]);
 
   useEffect(() => {
+    if (!externalDrag) return;
+
+    setWindowDragActive(true);
+
+    const dropActions = {
+      moveIconToDesktop,
+      moveIcon,
+      moveIconIntoFolder,
+      trashIcon,
+    };
+
     const onMove = (e: PointerEvent) => {
-      if (useUiStore.getState().windowDragActive) return;
+      useDesktopIconDragStore.getState().move(e.clientX, e.clientY);
+      const d = useDesktopIconDragStore.getState().drag;
+      if (!d) return;
+
+      const result = resolveIconDropAt(
+        e.clientX,
+        e.clientY,
+        d.iconId,
+        d.sourceParentId,
+        icons,
+        grid
+      );
+      setFolderDropHover(result.kind === "folder" ? result.folderId : null);
+      setRecycleDropHover(result.kind === "recycle");
+    };
+
+    const onUp = (e: PointerEvent) => {
+      const d = useDesktopIconDragStore.getState().drag;
+      if (d) {
+        const result = resolveIconDropAt(
+          e.clientX,
+          e.clientY,
+          d.iconId,
+          d.sourceParentId,
+          icons,
+          grid
+        );
+        const msg = applyIconDropResult(
+          result,
+          e.clientX,
+          e.clientY,
+          d.iconId,
+          d.sourceParentId,
+          allIcons,
+          grid,
+          dropActions
+        );
+        if (msg) showAlert(msg);
+      }
+      useDesktopIconDragStore.getState().end();
+      setWindowDragActive(false);
+      setFolderDropHover(null);
+      setRecycleDropHover(false);
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      setWindowDragActive(false);
+      setFolderDropHover(null);
+      setRecycleDropHover(false);
+    };
+  }, [
+    externalDrag?.iconId,
+    icons,
+    allIcons,
+    grid,
+    moveIconToDesktop,
+    moveIcon,
+    moveIconIntoFolder,
+    trashIcon,
+    showAlert,
+    setWindowDragActive,
+  ]);
+
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (useUiStore.getState().windowDragActive && !useDesktopIconDragStore.getState().drag) return;
+      if (useDesktopIconDragStore.getState().drag) return;
 
       const currentDrag = dragRef.current;
       const pending = pendingIconRef.current;
@@ -333,14 +426,25 @@ export function DesktopSurface() {
         const y = origin.y + dy;
         setDragPos({ id: d.id, x, y });
 
+        const dragged = {
+          left: x,
+          top: y,
+          right: x + grid.iconW,
+          bottom: y + grid.cellH,
+        };
+
+        let folderHover: string | null = null;
+        for (const target of icons) {
+          if (target.id === d.id || !isUserDropTargetFolder(target)) continue;
+          if (rectsOverlap(dragged, iconRect(target, grid))) {
+            folderHover = target.id;
+            break;
+          }
+        }
+        setFolderDropHover(folderHover);
+
         const recycle = icons.find((i) => i.id === "recycle");
-        if (recycle && d.id !== "recycle") {
-          const dragged = {
-            left: x,
-            top: y,
-            right: x + grid.iconW,
-            bottom: y + grid.cellH,
-          };
+        if (recycle && d.id !== "recycle" && !folderHover) {
           setRecycleDropHover(rectsOverlap(dragged, iconRect(recycle, grid)));
         } else {
           setRecycleDropHover(false);
@@ -353,20 +457,43 @@ export function DesktopSurface() {
       if (currentDrag?.kind === "icon") {
         const pos = dragPosRef.current;
         const draggedId = currentDrag.drag.id;
+        const draggedIcon = resolveDesktopIcon(
+          { icons: allIcons },
+          draggedId
+        );
         const recycle = icons.find((i) => i.id === "recycle");
         let droppedOnRecycle = false;
+        let droppedOnFolder: string | null = null;
 
-        if (pos?.id === draggedId && recycle && draggedId !== "recycle") {
+        if (pos?.id === draggedId) {
           const dragged = {
             left: pos.x,
             top: pos.y,
             right: pos.x + grid.iconW,
             bottom: pos.y + grid.cellH,
           };
-          droppedOnRecycle = rectsOverlap(dragged, iconRect(recycle, grid));
+
+          for (const target of icons) {
+            if (target.id === draggedId || !isUserDropTargetFolder(target)) continue;
+            if (rectsOverlap(dragged, iconRect(target, grid))) {
+              droppedOnFolder = target.id;
+              break;
+            }
+          }
+
+          if (!droppedOnFolder && recycle && draggedId !== "recycle") {
+            droppedOnRecycle = rectsOverlap(dragged, iconRect(recycle, grid));
+          }
         }
 
-        if (droppedOnRecycle) {
+        if (droppedOnFolder) {
+          const folder = resolveDesktopIcon({ icons: allIcons }, droppedOnFolder);
+          const result = moveIconIntoFolder(draggedId, droppedOnFolder);
+          if (result === "moved" && folder && draggedIcon) {
+            setSelected(new Set());
+            showAlert(`"${draggedIcon.label}" foi movido para "${folder.label}".`);
+          }
+        } else if (droppedOnRecycle) {
           const target = icons.find((i) => i.id === draggedId);
           const result = trashIcon(draggedId);
           if (result === "trashed" && target) {
@@ -381,7 +508,11 @@ export function DesktopSurface() {
           }
         } else if (pos?.id === draggedId) {
           const { col, row } = pixelToCell(pos.x, pos.y, grid);
-          applyIconDrop(draggedId, col, row);
+          if (draggedIcon?.parentId) {
+            moveIconToDesktop(draggedId, col, row);
+          } else {
+            applyIconDrop(draggedId, col, row);
+          }
         }
       }
 
@@ -391,6 +522,7 @@ export function DesktopSurface() {
       setMarquee(null);
       setDragPos(null);
       setRecycleDropHover(false);
+      setFolderDropHover(null);
     };
 
     window.addEventListener("pointermove", onMove);
@@ -401,7 +533,18 @@ export function DesktopSurface() {
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
     };
-  }, [icons, applyIconDrop, grid, trashIcon, windows, closeWindow, showAlert]);
+  }, [
+    icons,
+    allIcons,
+    applyIconDrop,
+    grid,
+    trashIcon,
+    moveIconIntoFolder,
+    moveIconToDesktop,
+    windows,
+    closeWindow,
+    showAlert,
+  ]);
 
   const beginDesktopInteraction = (clientX: number, clientY: number) => {
     minimizeAll();
@@ -507,7 +650,13 @@ export function DesktopSurface() {
               onRenameChange={setRenameDraft}
               onRenameCommit={commitRename}
               onRenameCancel={() => setRenamingIconId(null)}
-              dropHighlight={icon.id === "recycle" && recycleDropHover}
+              dropTarget={
+                icon.id === "recycle" && recycleDropHover
+                  ? "recycle"
+                  : folderDropHover === icon.id
+                    ? "folder"
+                    : undefined
+              }
               onOpen={() => openIconWindow(icon)}
               onSelect={(e) => {
                 if (e.ctrlKey || e.metaKey) {
@@ -543,6 +692,29 @@ export function DesktopSurface() {
           </div>
         );
       })}
+
+      {externalDrag ? (
+        <div
+          className="pointer-events-none fixed"
+          style={{
+            left: externalDrag.x - grid.iconW / 2,
+            top: externalDrag.y - grid.cellH / 2,
+            zIndex: Z_DESKTOP_ICON_DRAG,
+          }}
+        >
+          <DesktopIcon
+            boxWidth={grid.iconW}
+            icon={externalDrag.icon}
+            thumbnailSrc={externalDrag.thumbnailSrc}
+            label={externalDrag.label}
+            isDragging
+            onOpen={() => {}}
+            onSelect={() => {}}
+            onContextMenu={(e) => e.preventDefault()}
+            onPointerDown={() => {}}
+          />
+        </div>
+      ) : null}
 
       {marqueeBox && marqueeBox.w > 2 && marqueeBox.h > 2 ? (
         <div

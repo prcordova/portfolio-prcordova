@@ -277,7 +277,7 @@ export function ExplorerWindow({ windowId }: { windowId: string }) {
           <NavItem label="Meus jogos" short="🎮" active={steamSidebarActive} onClick={goSteam} />
         </nav>
         <div className="hidden border-t border-white/10 px-3 py-2 text-[11px] text-white/70 md:block">
-          Este PC
+          DESKTOP de Pedro Cordova
         </div>
         <NavItem
           label="Disco (C:)"
@@ -294,7 +294,7 @@ export function ExplorerWindow({ windowId }: { windowId: string }) {
           {nav.mode === "disk" ? (
             <>
               <button type="button" onClick={() => goDisk([])} className="truncate text-[11px] text-white/70 hover:text-white md:text-[12px]">
-                Este PC
+                DESKTOP de Pedro Cordova
               </button>
               {diskCrumbs.map((crumb, i) => (
                 <span key={`${crumb.label}-${i}`} className="flex min-w-0 items-center gap-1">
@@ -316,7 +316,7 @@ export function ExplorerWindow({ windowId }: { windowId: string }) {
           ) : nav.mode === "quick" && nav.path === "imagens" ? (
             <>
               <button type="button" onClick={() => goDisk([])} className="truncate text-[11px] text-white/70 hover:text-white md:text-[12px]">
-                Este PC
+                DESKTOP de Pedro Cordova
               </button>
               <span className="shrink-0 text-white/30">/</span>
               <span className="truncate text-[11px] text-white/85 md:text-[12px]">Imagens</span>

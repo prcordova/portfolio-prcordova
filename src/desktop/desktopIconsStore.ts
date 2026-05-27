@@ -7,7 +7,8 @@ import { useDesktopClipboardStore } from "./desktopClipboardStore";
 import {
   cloneIconForCopy,
   isCustomDesktopIcon,
-  isRootDesktopIcon,
+  isIconInsideFolder,
+  isUserDropTargetFolder,
   newDesktopItemId,
 } from "./desktopIconUtils";
 import type { DesktopSortBy } from "./desktopSort";
@@ -21,6 +22,7 @@ import {
   type DesktopIconsPersist,
   type TrashedDesktopIcon,
 } from "./desktopTrash";
+import { resolveDesktopIcon, upsertDesktopIcon } from "./desktopIconResolve";
 import { findGame, gameImageSrc } from "./explorerFileSystem";
 import { STEAM_EXPLORER_NAV } from "./explorerNav";
 
@@ -57,6 +59,7 @@ export function findNextFreeDesktopCell(icons: DesktopIconModel[]) {
 export type ShortcutAddResult = "added" | "exists" | "unknown";
 export type TrashIconResult = "trashed" | "not_allowed" | "not_found";
 export type PasteResult = "pasted" | "empty" | "no_space";
+export type MoveIntoFolderResult = "moved" | "invalid_target" | "invalid_cycle" | "not_found";
 
 type DesktopIconsState = DesktopIconsPersist & {
   sortBy: DesktopSortBy;
@@ -64,6 +67,8 @@ type DesktopIconsState = DesktopIconsPersist & {
   setIcons: (icons: DesktopIconModel[]) => void;
   setSortBy: (sortBy: DesktopSortBy) => void;
   moveIcon: (id: string, col: number, row: number) => void;
+  moveIconIntoFolder: (iconId: string, folderId: string) => MoveIntoFolderResult;
+  moveIconToDesktop: (iconId: string, col: number, row: number) => boolean;
   renameIcon: (id: string, label: string) => boolean;
   addSteamGameShortcut: (gameId: string, position?: { col: number; row: number }) => ShortcutAddResult;
   addImageFileShortcut: (src: string, label: string, position?: { col: number; row: number }) => ShortcutAddResult;
@@ -117,40 +122,85 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
         }));
       },
 
+      moveIconIntoFolder: (iconId, folderId) => {
+        const state = get();
+        const icon = resolveDesktopIcon(state, iconId);
+        const folder = resolveDesktopIcon(state, folderId);
+        if (!icon || !folder) return "not_found";
+        if (!isUserDropTargetFolder(folder)) return "invalid_target";
+        if (iconId === folderId) return "invalid_target";
+        if (isIconInsideFolder(state.icons, folderId, iconId)) return "invalid_cycle";
+
+        const children = getFolderChildren(state, folderId);
+        const slot = findNextFreeDesktopCell(children);
+
+        set((s) => ({
+          icons: normalizeIcons(
+            upsertDesktopIcon(s.icons, iconId, {
+              parentId: folderId,
+              col: slot.col,
+              row: slot.row,
+            })
+          ),
+        }));
+        return "moved";
+      },
+
+      moveIconToDesktop: (iconId, col, row) => {
+        const state = get();
+        const icon = resolveDesktopIcon(state, iconId);
+        if (!icon) return false;
+
+        const visible = computeVisibleIcons(state);
+        const occupant = visible.find((i) => i.id !== iconId && i.col === col && i.row === row);
+        const parentId = icon.parentId ?? null;
+
+        set((s) => {
+          let icons = normalizeIcons(
+            upsertDesktopIcon(s.icons, iconId, { parentId: null, col, row })
+          );
+          if (occupant) {
+            const origin = parentId
+              ? getFolderChildren({ ...s, icons }, parentId).find((i) => i.id === iconId)
+              : resolveDesktopIcon({ icons }, iconId);
+            if (origin) {
+              icons = upsertDesktopIcon(icons, occupant.id, { col: origin.col, row: origin.row });
+            }
+          }
+          return { icons: normalizeIcons(icons) };
+        });
+        return true;
+      },
+
       moveIcon: (id, col, row) => {
         const state = get();
-        const icon = state.icons.find((i) => i.id === id);
+        const icon = resolveDesktopIcon(state, id);
         if (!icon) return;
 
-        const scopeIcons = icon.parentId
-          ? getFolderChildren(state, icon.parentId)
+        const parentId = icon.parentId ?? null;
+        const scopeIcons = parentId
+          ? getFolderChildren(state, parentId)
           : computeVisibleIcons(state);
 
         set((s) => {
           const occupant = s.icons.find(
-            (i) => i.id !== id && i.col === col && i.row === row && i.parentId === icon.parentId
+            (i) =>
+              i.id !== id &&
+              i.col === col &&
+              i.row === row &&
+              (i.parentId ?? null) === parentId
           );
-          const patchIcon = (i: DesktopIconModel) =>
-            i.id === id ? { ...i, col, row, modifiedAt: Date.now() } : i;
 
           if (!occupant) {
-            const hasEntry = s.icons.some((i) => i.id === id);
-            if (hasEntry) return { icons: s.icons.map(patchIcon) };
-            const origin = scopeIcons.find((i) => i.id === id);
-            if (!origin) return s;
-            return { icons: [...s.icons, { ...origin, col, row }] };
+            return {
+              icons: normalizeIcons(upsertDesktopIcon(s.icons, id, { col, row, parentId })),
+            };
           }
 
-          const origin = scopeIcons.find((i) => i.id === id);
-          if (!origin) return s;
-
-          return {
-            icons: s.icons.map((i) => {
-              if (i.id === id) return { ...i, col, row, modifiedAt: Date.now() };
-              if (i.id === occupant.id) return { ...i, col: origin.col, row: origin.row };
-              return i;
-            }),
-          };
+          const origin = scopeIcons.find((i) => i.id === id) ?? icon;
+          let icons = normalizeIcons(upsertDesktopIcon(s.icons, id, { col, row, parentId }));
+          icons = upsertDesktopIcon(icons, occupant.id, { col: origin.col, row: origin.row });
+          return { icons: normalizeIcons(icons) };
         });
       },
 
