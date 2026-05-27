@@ -265,7 +265,7 @@ export function ExplorerWindow({ windowId }: { windowId: string }) {
 
   return (
     <div ref={explorerRef} className="flex h-full min-h-0 min-w-0 bg-black/20">
-      <aside className="flex w-11 shrink-0 flex-col border-r border-white/10 bg-black/25 md:w-48 lg:w-52">
+      <aside className="flex w-11 shrink-0 flex-col border-r border-white/10 bg-black/25 md:w-44 lg:w-48">
         <div className="hidden border-b border-white/10 px-3 py-2 text-[11px] text-white/70 md:block">
           Acesso rápido
         </div>
@@ -288,7 +288,8 @@ export function ExplorerWindow({ windowId }: { windowId: string }) {
         />
       </aside>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex min-w-0 flex-wrap items-center gap-1 border-b border-white/10 px-2 py-1.5 md:gap-2 md:px-3 md:py-2">
           {nav.mode === "disk" ? (
             <>
@@ -345,15 +346,6 @@ export function ExplorerWindow({ windowId }: { windowId: string }) {
                   />
                 ))
               )}
-              {steamListActive && selectedGame ? (
-                <GameCoverView
-                  game={selectedGame}
-                  shortcutDrag={selectedGameDrag}
-                  bindShortcutDrag={bindShortcutDrag}
-                  onImageContextMenu={openImageContextMenu}
-                  onSelect={() => setSelectedGameId(selectedGame.id)}
-                />
-              ) : null}
             </div>
           ) : nav.mode === "quick" && nav.path === "downloads" ? (
             <p className="px-1 text-[12px] text-white/55 md:text-[13px]">Esta pasta está vazia.</p>
@@ -388,6 +380,16 @@ export function ExplorerWindow({ windowId }: { windowId: string }) {
             </div>
           )}
         </div>
+        </div>
+
+        {steamListActive && selectedGame ? (
+          <SteamGamePreviewPane
+            game={selectedGame}
+            shortcutDrag={selectedGameDrag}
+            bindShortcutDrag={bindShortcutDrag}
+            onImageContextMenu={openImageContextMenu}
+          />
+        ) : null}
       </div>
       <ContextMenu menu={imageMenu} onClose={() => setImageMenu(null)} />
     </div>
@@ -420,12 +422,11 @@ function DiskStoragePanel() {
   );
 }
 
-function GameCoverView({
+function SteamGamePreviewPane({
   game,
   shortcutDrag,
   bindShortcutDrag,
   onImageContextMenu,
-  onSelect,
 }: {
   game: (typeof STEAM_GAMES)[number];
   shortcutDrag: DesktopShortcutDragPayload | null;
@@ -439,57 +440,62 @@ function GameCoverView({
     imageSrc: string,
     actions: { onOpen?: () => void; onPreview?: () => void }
   ) => void;
-  onSelect: () => void;
 }) {
   const asset = resolveGameImage(game);
   const src = asset?.src ?? null;
   const [failed, setFailed] = useState(!src);
   const dragProps = shortcutDrag ? bindShortcutDrag(shortcutDrag) : null;
 
+  useEffect(() => {
+    setFailed(!src);
+  }, [game.id, src]);
+
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-[11px] text-white/45">
-        Arraste a capa para fora desta janela para criar um atalho na Área de Trabalho. Clique com o botão direito para
-        mais opções.
-      </p>
-      <div className="overflow-hidden rounded-lg border border-white/10 bg-black/35">
-        {src && !failed ? (
-          <img
-            src={src}
-            alt={game.name}
-            className={clsx(
-              "mx-auto max-h-[min(50vh,360px)] w-full object-contain",
-              dragProps && "cursor-grab active:cursor-grabbing"
-            )}
-            onError={() => setFailed(true)}
-            onClick={onSelect}
-            onContextMenu={(e) => onImageContextMenu(e, src, { onOpen: onSelect })}
-            {...(dragProps ?? {})}
-          />
-        ) : (
-          <div className="flex aspect-video flex-col items-center justify-center gap-2 bg-black/40 p-6 text-center">
-            <span className="text-4xl">🎮</span>
-            <p className="text-[13px] text-white/70">Capa não encontrada</p>
-            <p className="max-w-sm text-[11px] leading-relaxed text-white/50">
-              Coloque em <code className="text-white/65">public/assets/images</code>:
-              <br />
-              <span className="text-white/65">{gameImageHint(game)}</span>
-            </p>
-          </div>
-        )}
+    <aside className="flex max-h-[min(40vh,300px)] w-full shrink-0 flex-col border-t border-white/10 bg-black/30 sm:max-h-none sm:w-[min(42%,280px)] sm:min-w-[200px] sm:max-w-[320px] sm:border-l sm:border-t-0">
+      <div className="border-b border-white/10 px-3 py-2 text-[11px] text-white/60">Visualização</div>
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-2 win-scrollbar">
+        <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-md border border-white/10 bg-black/40">
+          {src && !failed ? (
+            <img
+              key={src}
+              src={src}
+              alt={game.name}
+              className={clsx(
+                "max-h-full max-w-full object-contain p-1",
+                dragProps && "cursor-grab active:cursor-grabbing"
+              )}
+              onError={() => setFailed(true)}
+              onContextMenu={(e) => onImageContextMenu(e, src, {})}
+              {...(dragProps ?? {})}
+            />
+          ) : (
+            <div className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-2 p-4 text-center">
+              <span className="text-3xl">🎮</span>
+              <p className="text-[12px] text-white/70">Capa não encontrada</p>
+              <p className="text-[10px] leading-relaxed text-white/50">
+                <code className="text-white/65">public/assets/images</code>
+                <br />
+                <span className="text-white/65">{gameImageHint(game)}</span>
+              </p>
+            </div>
+          )}
+        </div>
+        <div className="shrink-0 space-y-1 border-t border-white/10 pt-2">
+          <div className="line-clamp-2 text-[13px] font-semibold leading-snug text-white/90">{game.name}</div>
+          <div className="text-[11px] text-white/55">Steam · {game.sizeGb} GB instalados</div>
+          {asset ? (
+            <div className="truncate text-[10px] text-white/45" title={asset.filename}>
+              {asset.filename} ({asset.extension.toUpperCase()})
+            </div>
+          ) : (
+            <div className="text-[10px] text-white/45">Capa: {gameImageHint(game)}</div>
+          )}
+          <p className="pt-1 text-[10px] leading-relaxed text-white/40">
+            Arraste a capa para fora do Explorador para criar um atalho na Área de Trabalho.
+          </p>
+        </div>
       </div>
-      <div className="rounded-md border border-white/10 bg-black/25 px-3 py-2">
-        <div className="text-[14px] font-semibold text-white/90">{game.name}</div>
-        <div className="mt-1 text-[12px] text-white/55">Steam · {game.sizeGb} GB instalados</div>
-        {asset ? (
-          <div className="mt-1 text-[11px] text-white/45">
-            Arquivo: {asset.filename} ({asset.extension.toUpperCase()})
-          </div>
-        ) : (
-          <div className="mt-1 text-[11px] text-white/45">Aguardando capa ({gameImageHint(game)})</div>
-        )}
-      </div>
-    </div>
+    </aside>
   );
 }
 

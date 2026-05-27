@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDesktopStore } from "./store";
+import { formatPc } from "./factoryReset";
 import { useUiStore } from "./uiStore";
 import { AppIcon } from "./icons";
 
@@ -17,6 +18,7 @@ export function Taskbar() {
   const minimizeAll = useDesktopStore((s) => s.minimizeAll);
   const focusDesktop = useDesktopStore((s) => s.focusDesktop);
   const showAvisosCascade = useUiStore((s) => s.showAvisosCascade);
+  const showAlert = useUiStore((s) => s.showAlert);
 
   const [startOpen, setStartOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
@@ -169,6 +171,18 @@ export function Taskbar() {
                 setStartOpen(false);
               }}
             />
+            <div className="my-1 border-t border-white/10" />
+            <StartItem
+              label="Formatar PC"
+              icon="folder"
+              variant="danger"
+              onClick={() => {
+                setStartOpen(false);
+                void formatPc().then((done) => {
+                  if (done) showAlert("Formatação concluída. O desktop foi restaurado ao estado padrão.");
+                });
+              }}
+            />
           </div>
         </div>
       ) : null}
@@ -179,17 +193,22 @@ export function Taskbar() {
 function StartItem({
   label,
   icon,
+  variant = "default",
   onClick,
 }: {
   label: string;
   icon: "folder" | "pdf" | "md" | "recycle";
+  variant?: "default" | "danger";
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-3 rounded px-2 py-2 text-left text-white/90 hover:bg-white/10"
+      className={clsx(
+        "flex w-full items-center gap-3 rounded px-2 py-2 text-left hover:bg-white/10",
+        variant === "danger" ? "text-red-300 hover:bg-red-500/15" : "text-white/90"
+      )}
     >
       <span className="flex h-8 w-8 items-center justify-center">{AppIcon({ kind: icon, size: 22 })}</span>
       <span className="truncate text-[13px]">{label}</span>
