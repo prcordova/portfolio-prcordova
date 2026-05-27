@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { DOCUMENTOS_NAV } from "./documentosFiles";
 import { DesktopSurface } from "./DesktopSurface";
 import { usePersonalizeStore } from "./personalizeStore";
 import { useDesktopStore } from "./store";
@@ -12,6 +13,7 @@ export function Desktop() {
     open("explorer", {
       id: "explorer",
       title: "Explorador de Arquivos",
+      payload: { initialNav: DOCUMENTOS_NAV },
     });
   }, [open]);
 

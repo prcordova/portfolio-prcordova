@@ -100,7 +100,24 @@ export function Taskbar() {
               label="Explorador de Arquivos"
               icon="folder"
               onClick={() => {
-                open("explorer", { id: "explorer", title: "Explorador de Arquivos" });
+                open("explorer", {
+                  id: "explorer",
+                  title: "Explorador de Arquivos",
+                  payload: { initialNav: { mode: "quick", path: "documentos" } },
+                });
+                setStartOpen(false);
+              }}
+            />
+            <StartItem
+              label="Tecnologias.md"
+              icon="md"
+              onClick={() => {
+                open("markdown", {
+                  id: "technologies-md",
+                  title: "Tecnologias.md",
+                  icon: "md",
+                  payload: { markdownDocId: "technologies" },
+                });
                 setStartOpen(false);
               }}
             />
@@ -133,7 +150,7 @@ function StartItem({
   onClick,
 }: {
   label: string;
-  icon: "folder" | "pdf" | "recycle";
+  icon: "folder" | "pdf" | "md" | "recycle";
   onClick: () => void;
 }) {
   return (

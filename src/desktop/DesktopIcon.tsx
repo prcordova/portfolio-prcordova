@@ -36,6 +36,7 @@ export function DesktopIcon({
   boxWidth = ICON_BOX_W,
   selected,
   isDragging,
+  dropHighlight,
   onOpen,
   onSelect,
   onContextMenu,
@@ -47,6 +48,8 @@ export function DesktopIcon({
   boxWidth?: number;
   selected?: boolean;
   isDragging?: boolean;
+  /** Destaque ao arrastar outro ícone sobre a Lixeira. */
+  dropHighlight?: boolean;
   onOpen: () => void;
   onSelect: (e: React.MouseEvent) => void;
   onContextMenu: (e: React.MouseEvent) => void;
@@ -79,9 +82,10 @@ export function DesktopIcon({
       className={clsx(
         "flex flex-col items-center rounded px-1 py-1 text-center text-white/95 outline-none",
         selected ? "bg-[#3399ff]/55 ring-1 ring-[#99c9ff]/80" : "hover:bg-white/10",
-        isDragging && "opacity-90"
+        isDragging && "opacity-90",
+        dropHighlight && "bg-[#107c10]/45 ring-2 ring-[#107c10] scale-105"
       )}
-      title="Duplo clique para abrir"
+      title={dropHighlight ? "Solte para excluir" : "Duplo clique para abrir"}
     >
       <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden drop-shadow">
         <DesktopIconThumb icon={icon} thumbnailSrc={thumbnailSrc} size={32} />

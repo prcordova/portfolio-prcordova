@@ -18,7 +18,7 @@ import { DESKTOP_CONTEXT_MENU, ICON_CONTEXT_MENU } from "./contextMenuItems";
 import { isDesktopShortcutDrag, openDesktopIcon, readDesktopShortcutDrag } from "./desktopIconActions";
 import { applyDesktopShortcutAt, shortcutResultMessage } from "./desktopShortcutDrop";
 import type { DesktopIconModel } from "./desktopIcons";
-import { useDesktopIconsStore } from "./desktopIconsStore";
+import { useDesktopIconsStore, useVisibleDesktopIcons } from "./desktopIconsStore";
 import { useDesktopStore } from "./store";
 import { WindowHost } from "./WindowHost";
 import { useViewport } from "./useViewport";
@@ -73,14 +73,18 @@ export function DesktopSurface() {
   const windowDragActive = useUiStore((s) => s.windowDragActive);
   const showAlert = useUiStore((s) => s.showAlert);
   const shortcutDragHint = useUiStore((s) => s.shortcutDragHint);
-  const icons = useDesktopIconsStore((s) => s.icons);
+  const icons = useVisibleDesktopIcons();
   const moveIcon = useDesktopIconsStore((s) => s.moveIcon);
+  const trashIcon = useDesktopIconsStore((s) => s.trashIcon);
+  const closeWindow = useDesktopStore((s) => s.close);
+  const windows = useDesktopStore((s) => s.windows);
   const grid = getGridMetrics(isMobile);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [drag, setDrag] = useState<DragState>(null);
   const [marquee, setMarquee] = useState<Marquee>(null);
   const [dragPos, setDragPos] = useState<{ id: string; x: number; y: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
+  const [recycleDropHover, setRecycleDropHover] = useState(false);
 
   const pendingIconRef = useRef<PendingIcon>(null);
   const dragPosRef = useRef(dragPos);
@@ -157,7 +161,22 @@ export function DesktopSurface() {
         const dx = e.clientX - d.startX;
         const dy = e.clientY - d.startY;
         const origin = cellToPixel(d.originCol, d.originRow, grid);
-        setDragPos({ id: d.id, x: origin.x + dx, y: origin.y + dy });
+        const x = origin.x + dx;
+        const y = origin.y + dy;
+        setDragPos({ id: d.id, x, y });
+
+        const recycle = icons.find((i) => i.id === "recycle");
+        if (recycle && d.id !== "recycle") {
+          const dragged = {
+            left: x,
+            top: y,
+            right: x + grid.iconW,
+            bottom: y + grid.cellH,
+          };
+          setRecycleDropHover(rectsOverlap(dragged, iconRect(recycle, grid)));
+        } else {
+          setRecycleDropHover(false);
+        }
       }
     };
 
@@ -165,9 +184,36 @@ export function DesktopSurface() {
       const currentDrag = dragRef.current;
       if (currentDrag?.kind === "icon") {
         const pos = dragPosRef.current;
-        if (pos?.id === currentDrag.drag.id) {
+        const draggedId = currentDrag.drag.id;
+        const recycle = icons.find((i) => i.id === "recycle");
+        let droppedOnRecycle = false;
+
+        if (pos?.id === draggedId && recycle && draggedId !== "recycle") {
+          const dragged = {
+            left: pos.x,
+            top: pos.y,
+            right: pos.x + grid.iconW,
+            bottom: pos.y + grid.cellH,
+          };
+          droppedOnRecycle = rectsOverlap(dragged, iconRect(recycle, grid));
+        }
+
+        if (droppedOnRecycle) {
+          const target = icons.find((i) => i.id === draggedId);
+          const result = trashIcon(draggedId);
+          if (result === "trashed" && target) {
+            const win = windows.find((w) => w.id === target.windowId);
+            if (win) closeWindow(win.id);
+            setSelected((prev) => {
+              const next = new Set(prev);
+              next.delete(draggedId);
+              return next;
+            });
+            showAlert(`${target.label} foi movido para a Lixeira.`);
+          }
+        } else if (pos?.id === draggedId) {
           const { col, row } = pixelToCell(pos.x, pos.y, grid);
-          applyIconDrop(currentDrag.drag.id, col, row);
+          applyIconDrop(draggedId, col, row);
         }
       }
 
@@ -176,6 +222,7 @@ export function DesktopSurface() {
       setDrag(null);
       setMarquee(null);
       setDragPos(null);
+      setRecycleDropHover(false);
     };
 
     window.addEventListener("mousemove", onMove);
@@ -184,7 +231,7 @@ export function DesktopSurface() {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
     };
-  }, [icons, applyIconDrop, grid]);
+  }, [icons, applyIconDrop, grid, trashIcon, windows, closeWindow, showAlert]);
 
   const beginDesktopInteraction = (clientX: number, clientY: number) => {
     minimizeAll();
@@ -293,6 +340,7 @@ export function DesktopSurface() {
               label={icon.label}
               selected={isSelected}
               isDragging={isDragging}
+              dropHighlight={icon.id === "recycle" && recycleDropHover}
               onOpen={() => openIconWindow(icon)}
               onSelect={(e) => {
                 if (e.ctrlKey || e.metaKey) {

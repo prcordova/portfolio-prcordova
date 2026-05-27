@@ -5,7 +5,7 @@ import { IMAGE_CONTEXT_MENU } from "../contextMenuItems";
 import { getGridMetrics } from "../desktopConfig";
 import { openDesktopIcon } from "../desktopIconActions";
 import type { DesktopShortcutDragPayload } from "../desktopShortcutDrag";
-import { useDesktopIconsStore } from "../desktopIconsStore";
+import { useVisibleDesktopIcons } from "../desktopIconsStore";
 import { handleExplorerImageContextAction } from "../explorerImageContext";
 import { finishExplorerShortcutDrag, startExplorerShortcutDrag } from "../explorerShortcutDrag";
 import type { ExplorerNavState, ExplorerQuickPath } from "../explorerNav";
@@ -66,7 +66,7 @@ export function ExplorerWindow({ windowId }: { windowId: string }) {
   const showAlert = useUiStore((s) => s.showAlert);
   const setShortcutDragHint = useUiStore((s) => s.setShortcutDragHint);
   const setWallpaper = usePersonalizeStore((s) => s.setWallpaper);
-  const desktopIcons = useDesktopIconsStore((s) => s.icons);
+  const desktopIcons = useVisibleDesktopIcons();
   const { isMobile } = useViewport();
   const grid = getGridMetrics(isMobile);
   const explorerRef = useRef<HTMLDivElement>(null);
@@ -614,8 +614,16 @@ function ExplorerFileRow({
   ) => void;
 }) {
   const iconKind: ExplorerItemIcon =
-    item.icon === "pdf" ? "pdf" : item.icon === "app" ? "app" : item.icon === "game" ? "game" : "folder";
-  const opensOnSingleClick = item.icon === "pdf" || item.icon === "game";
+    item.icon === "pdf"
+      ? "pdf"
+      : item.icon === "md"
+        ? "md"
+        : item.icon === "app"
+          ? "app"
+          : item.icon === "game"
+            ? "game"
+            : "folder";
+  const opensOnSingleClick = item.icon === "pdf" || item.icon === "md" || item.icon === "game";
   const dragProps = item.shortcutDrag ? bindShortcutDrag(item.shortcutDrag) : null;
 
   return (
@@ -636,7 +644,7 @@ function ExplorerFileRow({
         dragProps && "cursor-grab active:cursor-grabbing"
       )}
       title={
-        item.icon === "pdf"
+        item.icon === "pdf" || item.icon === "md"
           ? "Clique para abrir"
           : item.shortcutDrag
             ? "Clique para ver · Arraste para fora da janela e solte na Área de Trabalho"
