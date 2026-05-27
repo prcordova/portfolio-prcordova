@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { DesktopIconModel } from "../desktopIcons";
 import { openDesktopIcon } from "../desktopIconActions";
 import { useDesktopIconDragStore } from "../desktopIconDragStore";
+import { isDocumentosFolderId } from "../documentosFolder";
 import { getFolderChildren } from "../desktopTrash";
 import { useDesktopIconsStore } from "../desktopIconsStore";
 import { useDesktopStore } from "../store";
@@ -118,6 +119,7 @@ export function FolderWindow({ windowId }: { windowId: string }) {
     startY: number;
   } | null>(null);
 
+  const isDocumentos = isDocumentosFolderId(folderId) || Boolean(folderIcon?.isDocumentosFolder);
   const title = folderIcon?.label ?? win?.title ?? "Pasta";
 
   const sorted = useMemo(
@@ -182,7 +184,9 @@ export function FolderWindow({ windowId }: { windowId: string }) {
       <div className="border-b border-white/10 px-3 py-2 text-[12px] text-white/70">
         {sorted.length} item(ns) · {title}
         <span className="mt-0.5 block text-[10px] text-white/45">
-          Arraste um item para fora para colocá-lo na Área de Trabalho ou em outra pasta.
+          {isDocumentos
+            ? "Arraste para a Área de Trabalho ou outra pasta para mover o atalho. No Explorador, os arquivos continuam em Documentos."
+            : "Arraste um item para fora para colocá-lo na Área de Trabalho ou em outra pasta."}
         </span>
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-3 win-scrollbar">
@@ -210,32 +214,34 @@ export function FolderWindow({ windowId }: { windowId: string }) {
           </div>
         )}
       </div>
-      <div className="flex flex-wrap gap-2 border-t border-white/10 px-3 py-2">
-        <button
-          type="button"
-          className={clsx(
-            "rounded border border-white/15 px-3 py-1 text-[12px] text-white/85 hover:bg-white/10"
-          )}
-          onClick={() => {
-            const id = createUserFolder(folderId);
-            const child = useDesktopIconsStore.getState().icons.find((i) => i.id === id);
-            if (child) startRename(child);
-          }}
-        >
-          Nova pasta
-        </button>
-        <button
-          type="button"
-          className="rounded border border-white/15 px-3 py-1 text-[12px] text-white/85 hover:bg-white/10"
-          onClick={() => {
-            const id = createUserTextFile(folderId);
-            const child = useDesktopIconsStore.getState().icons.find((i) => i.id === id);
-            if (child) startRename(child);
-          }}
-        >
-          Novo documento de texto
-        </button>
-      </div>
+      {!isDocumentos ? (
+        <div className="flex flex-wrap gap-2 border-t border-white/10 px-3 py-2">
+          <button
+            type="button"
+            className={clsx(
+              "rounded border border-white/15 px-3 py-1 text-[12px] text-white/85 hover:bg-white/10"
+            )}
+            onClick={() => {
+              const id = createUserFolder(folderId);
+              const child = useDesktopIconsStore.getState().icons.find((i) => i.id === id);
+              if (child) startRename(child);
+            }}
+          >
+            Nova pasta
+          </button>
+          <button
+            type="button"
+            className="rounded border border-white/15 px-3 py-1 text-[12px] text-white/85 hover:bg-white/10"
+            onClick={() => {
+              const id = createUserTextFile(folderId);
+              const child = useDesktopIconsStore.getState().icons.find((i) => i.id === id);
+              if (child) startRename(child);
+            }}
+          >
+            Novo documento de texto
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

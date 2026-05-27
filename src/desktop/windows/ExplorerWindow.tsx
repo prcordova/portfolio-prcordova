@@ -3,11 +3,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ContextMenu, type ContextMenuState } from "../ContextMenu";
 import { IMAGE_CONTEXT_MENU } from "../contextMenuItems";
 import { getGridMetrics } from "../desktopConfig";
-import { openDesktopIcon } from "../desktopIconActions";
 import type { DesktopShortcutDragPayload } from "../desktopShortcutDrag";
 import { useVisibleDesktopIcons } from "../desktopIconsStore";
 import { handleExplorerImageContextAction } from "../explorerImageContext";
 import { finishExplorerShortcutDrag, startExplorerShortcutDrag } from "../explorerShortcutDrag";
+import type { DesktopIconModel } from "../desktopIcons";
+import { DOCUMENTOS_FOLDER_ID } from "../documentosFolder";
+import { openDesktopIcon } from "../desktopIconActions";
+import { resolveDesktopIcon } from "../desktopIconResolve";
+import { useDesktopIconsStore } from "../desktopIconsStore";
+import { getFolderChildren, getIconLocationHint, type DesktopIconsPersist } from "../desktopTrash";
+import type { AppWindow } from "../types";
 import type { ExplorerNavState, ExplorerQuickPath } from "../explorerNav";
 import {
   parseExplorerInitialNav,
@@ -56,6 +62,44 @@ const QUICK_LABELS: Record<ExplorerQuickPath, string> = {
 };
 
 const DEFAULT_EXPLORER_NAV: ExplorerNav = { mode: "quick", path: "documentos" };
+
+type OpenWindow = (type: AppWindow["type"], opts?: Partial<AppWindow>) => string;
+
+function desktopIconToExplorerItem(
+  icon: DesktopIconModel,
+  open: OpenWindow,
+  goFolder: (folderId: string) => void
+): ExplorerItem {
+  let shortcutDrag: DesktopShortcutDragPayload | undefined;
+  if (icon.steamGameId) {
+    shortcutDrag = {
+      type: "steamGame",
+      gameId: icon.steamGameId,
+      label: icon.label,
+      imageSrc: icon.thumbnailSrc,
+    };
+  } else if (icon.imageFileSrc) {
+    shortcutDrag = { type: "image", src: icon.imageFileSrc, label: icon.label };
+  }
+
+  const onOpen = () => {
+    if (icon.isUserFolder || icon.isDocumentosFolder) {
+      goFolder(icon.id);
+      return;
+    }
+    openDesktopIcon(icon, open);
+  };
+
+  return {
+    id: icon.id,
+    icon: icon.icon === "game" ? "game" : icon.icon,
+    label: icon.label,
+    hint: getIconLocationHint(icon),
+    imageSrc: icon.thumbnailSrc,
+    shortcutDrag,
+    onOpen,
+  };
+}
 
 function readWindowPayload(windowId: string) {
   return useDesktopStore.getState().windows.find((w) => w.id === windowId)?.payload;
@@ -150,6 +194,33 @@ export function ExplorerWindow({ windowId }: { windowId: string }) {
   };
 
   const goSteam = () => goDisk([...STEAM_FOLDER_SEGMENTS]);
+
+  const goFolder = (folderId: string) => {
+    setNav({ mode: "folder", folderId });
+    setPreviewImage(null);
+    setSelectedGameId(null);
+  };
+
+  const storeIcons = useDesktopIconsStore((s) => s.icons);
+  const trashedBuiltinIds = useDesktopIconsStore((s) => s.trashedBuiltinIds);
+  const trashedCustom = useDesktopIconsStore((s) => s.trashedCustom);
+  const iconsPersist = useMemo(
+    (): DesktopIconsPersist => ({ icons: storeIcons, trashedBuiltinIds, trashedCustom }),
+    [storeIcons, trashedBuiltinIds, trashedCustom]
+  );
+
+  const folderItems: ExplorerItem[] = useMemo(() => {
+    if (nav.mode !== "folder") return [];
+    const children = getFolderChildren(iconsPersist, nav.folderId);
+    return [...children]
+      .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"))
+      .map((icon) => desktopIconToExplorerItem(icon, open, goFolder));
+  }, [nav, iconsPersist, open]);
+
+  const folderTitle =
+    nav.mode === "folder"
+      ? resolveDesktopIcon(iconsPersist, nav.folderId)?.label ?? "Pasta"
+      : "";
 
   const documentosItems: ExplorerItem[] = useMemo(
     () =>
@@ -250,6 +321,9 @@ export function ExplorerWindow({ windowId }: { windowId: string }) {
   const steamListActive = nav.mode === "disk" && isSteamFolder(nav.segments);
   const selectedGame = selectedGameId ? findGame(selectedGameId) : null;
   const steamSidebarActive = steamListActive;
+  const documentosSidebarActive =
+    (nav.mode === "quick" && nav.path === "documentos") ||
+    (nav.mode === "folder" && nav.folderId === DOCUMENTOS_FOLDER_ID);
 
   const sidebarDiscoActive = nav.mode === "disk" && !steamListActive;
 
@@ -264,14 +338,20 @@ export function ExplorerWindow({ windowId }: { windowId: string }) {
       : null;
 
   return (
-    <div ref={explorerRef} className="flex h-full min-h-0 min-w-0 bg-black/20">
+    <div
+      ref={explorerRef}
+      className="flex h-full min-h-0 min-w-0 bg-black/20"
+      {...(nav.mode === "folder"
+        ? { "data-folder-window": true, "data-folder-id": nav.folderId }
+        : {})}
+    >
       <aside className="flex w-11 shrink-0 flex-col border-r border-white/10 bg-black/25 md:w-44 lg:w-48">
         <div className="hidden border-b border-white/10 px-3 py-2 text-[11px] text-white/70 md:block">
           Acesso rápido
         </div>
         <nav className="flex flex-1 flex-col py-1 md:py-0">
           <NavItem label="Área de Trabalho" short="⌂" active={nav.mode === "quick" && nav.path === "desktop"} onClick={() => goQuick("desktop")} />
-          <NavItem label="Documentos" short="📁" active={nav.mode === "quick" && nav.path === "documentos"} onClick={() => goQuick("documentos")} />
+          <NavItem label="Documentos" short="📁" active={documentosSidebarActive} onClick={() => goFolder(DOCUMENTOS_FOLDER_ID)} />
           <NavItem label="Downloads" short="⬇" active={nav.mode === "quick" && nav.path === "downloads"} onClick={() => goQuick("downloads")} />
           <NavItem label="Imagens" short="🖼" active={nav.mode === "quick" && nav.path === "imagens"} onClick={() => goQuick("imagens")} />
           <NavItem label="Meus jogos" short="🎮" active={steamSidebarActive} onClick={goSteam} />
@@ -321,6 +401,14 @@ export function ExplorerWindow({ windowId }: { windowId: string }) {
               <span className="shrink-0 text-white/30">/</span>
               <span className="truncate text-[11px] text-white/85 md:text-[12px]">Imagens</span>
             </>
+          ) : nav.mode === "folder" ? (
+            <>
+              <button type="button" onClick={() => goQuick("desktop")} className="truncate text-[11px] text-white/70 hover:text-white md:text-[12px]">
+                DESKTOP de Pedro Cordova
+              </button>
+              <span className="shrink-0 text-white/30">/</span>
+              <span className="truncate text-[11px] text-white/85 md:text-[12px]">{folderTitle}</span>
+            </>
           ) : (
             <span className="truncate text-[11px] text-white/85 md:text-[12px]">
               {nav.mode === "quick" ? QUICK_LABELS[nav.path] : "Documentos"}
@@ -341,6 +429,21 @@ export function ExplorerWindow({ windowId }: { windowId: string }) {
                     key={it.id}
                     item={it}
                     selected={steamListActive && selectedGameId === it.id}
+                    bindShortcutDrag={bindShortcutDrag}
+                    onImageContextMenu={openImageContextMenu}
+                  />
+                ))
+              )}
+            </div>
+          ) : nav.mode === "folder" ? (
+            <div className="flex w-full flex-col gap-2">
+              {folderItems.length === 0 ? (
+                <p className="px-1 text-[12px] text-white/55 md:text-[13px]">Esta pasta está vazia.</p>
+              ) : (
+                folderItems.map((it) => (
+                  <ExplorerFileRow
+                    key={it.id}
+                    item={it}
                     bindShortcutDrag={bindShortcutDrag}
                     onImageContextMenu={openImageContextMenu}
                   />

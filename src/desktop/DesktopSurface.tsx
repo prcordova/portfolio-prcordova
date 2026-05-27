@@ -25,7 +25,7 @@ import type { DesktopIconModel } from "./desktopIcons";
 import { useDesktopIconDragStore } from "./desktopIconDragStore";
 import { applyIconDropResult, resolveIconDropAt } from "./desktopIconDrop";
 import { resolveDesktopIcon } from "./desktopIconResolve";
-import { isUserDropTargetFolder } from "./desktopIconUtils";
+import { isFolderDropTarget } from "./desktopIconUtils";
 import { useDesktopIconsStore, useVisibleDesktopIcons } from "./desktopIconsStore";
 import { useDesktopStore } from "./store";
 import { WindowHost } from "./WindowHost";
@@ -35,12 +35,14 @@ import { useUiStore } from "./uiStore";
 type Marquee = { x1: number; y1: number; x2: number; y2: number } | null;
 
 type IconDrag = {
-  id: string;
+  primaryId: string;
+  ids: string[];
   startX: number;
   startY: number;
-  originCol: number;
-  originRow: number;
+  origins: Record<string, { col: number; row: number }>;
 };
+
+type DragPositions = Record<string, { x: number; y: number }>;
 
 type DragState = { kind: "marquee"; startX: number; startY: number } | { kind: "icon"; drag: IconDrag } | null;
 
@@ -81,6 +83,15 @@ function iconRect(icon: DesktopIconModel, metrics: ReturnType<typeof getGridMetr
   };
 }
 
+function pixelRect(x: number, y: number, metrics: ReturnType<typeof getGridMetrics>) {
+  return {
+    left: x,
+    top: y,
+    right: x + metrics.iconW,
+    bottom: y + metrics.cellH,
+  };
+}
+
 export function DesktopSurface() {
   const open = useDesktopStore((s) => s.open);
   const minimizeAll = useDesktopStore((s) => s.minimizeAll);
@@ -112,7 +123,7 @@ export function DesktopSurface() {
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [drag, setDrag] = useState<DragState>(null);
   const [marquee, setMarquee] = useState<Marquee>(null);
-  const [dragPos, setDragPos] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [dragPos, setDragPos] = useState<DragPositions | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
   const [recycleDropHover, setRecycleDropHover] = useState(false);
   const [folderDropHover, setFolderDropHover] = useState<string | null>(null);
@@ -121,14 +132,21 @@ export function DesktopSurface() {
   const [renameDraft, setRenameDraft] = useState("");
 
   const pendingIconRef = useRef<PendingIcon>(null);
+  const selectedRef = useRef(selected);
+  const lastSelectAnchorRef = useRef<string | null>(null);
   const dragPosRef = useRef(dragPos);
   const dragRef = useRef(drag);
+  selectedRef.current = selected;
   dragPosRef.current = dragPos;
   dragRef.current = drag;
 
   const openIconWindow = useCallback((icon: DesktopIconModel) => openDesktopIcon(icon, open), [open]);
 
   const iconsById = useMemo(() => new Map(icons.map((i) => [i.id, i])), [icons]);
+  const iconsInGridOrder = useMemo(
+    () => [...icons].sort((a, b) => a.row - b.row || a.col - b.col),
+    [icons]
+  );
 
   const resolveSelection = useCallback(
     (primaryId: string) => {
@@ -156,9 +174,14 @@ export function DesktopSurface() {
 
   const trashIcons = useCallback(
     (targets: DesktopIconModel[]) => {
-      for (const target of targets) {
+      const toTrash = targets.filter((t) => t.id !== "recycle");
+      if (!toTrash.length) return;
+
+      let trashedCount = 0;
+      for (const target of toTrash) {
         const result = trashIcon(target.id);
         if (result === "trashed") {
+          trashedCount += 1;
           const win = windows.find((w) => w.id === target.windowId);
           if (win) closeWindow(win.id);
           setSelected((prev) => {
@@ -166,8 +189,13 @@ export function DesktopSurface() {
             next.delete(target.id);
             return next;
           });
-          showAlert(`${target.label} foi movido para a Lixeira.`);
         }
+      }
+
+      if (trashedCount === 1) {
+        showAlert(`${toTrash[0]!.label} foi movido para a Lixeira.`);
+      } else if (trashedCount > 1) {
+        showAlert(`${trashedCount} itens foram movidos para a Lixeira.`);
       }
     },
     [trashIcon, windows, closeWindow, showAlert]
@@ -396,8 +424,14 @@ export function DesktopSurface() {
           dragRef.current = next;
           setDrag(next);
           pendingIconRef.current = null;
-          const origin = cellToPixel(pending.originCol, pending.originRow, grid);
-          setDragPos({ id: pending.id, x: origin.x + dx, y: origin.y + dy });
+          const positions: DragPositions = {};
+          for (const id of pending.ids) {
+            const origin = pending.origins[id];
+            if (!origin) continue;
+            const pixel = cellToPixel(origin.col, origin.row, grid);
+            positions[id] = { x: pixel.x + dx, y: pixel.y + dy };
+          }
+          setDragPos(positions);
         }
       }
 
@@ -421,22 +455,26 @@ export function DesktopSurface() {
         const d = currentDrag.drag;
         const dx = e.clientX - d.startX;
         const dy = e.clientY - d.startY;
-        const origin = cellToPixel(d.originCol, d.originRow, grid);
-        const x = origin.x + dx;
-        const y = origin.y + dy;
-        setDragPos({ id: d.id, x, y });
+        const positions: DragPositions = {};
+        const draggedRects: Array<{ id: string; left: number; top: number; right: number; bottom: number }> = [];
 
-        const dragged = {
-          left: x,
-          top: y,
-          right: x + grid.iconW,
-          bottom: y + grid.cellH,
-        };
+        for (const id of d.ids) {
+          const origin = d.origins[id];
+          if (!origin) continue;
+          const pixel = cellToPixel(origin.col, origin.row, grid);
+          const x = pixel.x + dx;
+          const y = pixel.y + dy;
+          positions[id] = { x, y };
+          draggedRects.push({ id, ...pixelRect(x, y, grid) });
+        }
+        setDragPos(positions);
 
+        const dragIdSet = new Set(d.ids);
         let folderHover: string | null = null;
         for (const target of icons) {
-          if (target.id === d.id || !isUserDropTargetFolder(target)) continue;
-          if (rectsOverlap(dragged, iconRect(target, grid))) {
+          if (dragIdSet.has(target.id) || !isFolderDropTarget(target)) continue;
+          const targetBox = iconRect(target, grid);
+          if (draggedRects.some((r) => rectsOverlap(r, targetBox))) {
             folderHover = target.id;
             break;
           }
@@ -444,8 +482,9 @@ export function DesktopSurface() {
         setFolderDropHover(folderHover);
 
         const recycle = icons.find((i) => i.id === "recycle");
-        if (recycle && d.id !== "recycle" && !folderHover) {
-          setRecycleDropHover(rectsOverlap(dragged, iconRect(recycle, grid)));
+        if (recycle && !d.ids.includes("recycle") && !folderHover) {
+          const recycleBox = iconRect(recycle, grid);
+          setRecycleDropHover(draggedRects.some((r) => rectsOverlap(r, recycleBox)));
         } else {
           setRecycleDropHover(false);
         }
@@ -455,63 +494,77 @@ export function DesktopSurface() {
     const onUp = () => {
       const currentDrag = dragRef.current;
       if (currentDrag?.kind === "icon") {
-        const pos = dragPosRef.current;
-        const draggedId = currentDrag.drag.id;
-        const draggedIcon = resolveDesktopIcon(
-          { icons: allIcons },
-          draggedId
-        );
+        const d = currentDrag.drag;
+        const positions = dragPosRef.current;
+        const dragIds = d.ids.filter((id) => positions?.[id]);
+        const dragIdSet = new Set(dragIds);
         const recycle = icons.find((i) => i.id === "recycle");
-        let droppedOnRecycle = false;
         let droppedOnFolder: string | null = null;
+        let droppedOnRecycle = false;
 
-        if (pos?.id === draggedId) {
-          const dragged = {
-            left: pos.x,
-            top: pos.y,
-            right: pos.x + grid.iconW,
-            bottom: pos.y + grid.cellH,
-          };
+        if (dragIds.length > 0 && positions) {
+          const draggedRects = dragIds.map((id) => ({
+            id,
+            ...pixelRect(positions[id]!.x, positions[id]!.y, grid),
+          }));
 
           for (const target of icons) {
-            if (target.id === draggedId || !isUserDropTargetFolder(target)) continue;
-            if (rectsOverlap(dragged, iconRect(target, grid))) {
+            if (dragIdSet.has(target.id) || !isFolderDropTarget(target)) continue;
+            const targetBox = iconRect(target, grid);
+            if (draggedRects.some((r) => rectsOverlap(r, targetBox))) {
               droppedOnFolder = target.id;
               break;
             }
           }
 
-          if (!droppedOnFolder && recycle && draggedId !== "recycle") {
-            droppedOnRecycle = rectsOverlap(dragged, iconRect(recycle, grid));
+          if (!droppedOnFolder && recycle && !dragIds.includes("recycle")) {
+            const recycleBox = iconRect(recycle, grid);
+            droppedOnRecycle = draggedRects.some((r) => rectsOverlap(r, recycleBox));
           }
         }
 
         if (droppedOnFolder) {
           const folder = resolveDesktopIcon({ icons: allIcons }, droppedOnFolder);
-          const result = moveIconIntoFolder(draggedId, droppedOnFolder);
-          if (result === "moved" && folder && draggedIcon) {
+          let movedCount = 0;
+          for (const id of dragIds) {
+            if (id === droppedOnFolder) continue;
+            const result = moveIconIntoFolder(id, droppedOnFolder);
+            if (result === "moved") movedCount += 1;
+          }
+          if (movedCount > 0 && folder) {
             setSelected(new Set());
-            showAlert(`"${draggedIcon.label}" foi movido para "${folder.label}".`);
+            showAlert(
+              movedCount === 1
+                ? `1 item foi movido para "${folder.label}".`
+                : `${movedCount} itens foram movidos para "${folder.label}".`
+            );
           }
         } else if (droppedOnRecycle) {
-          const target = icons.find((i) => i.id === draggedId);
-          const result = trashIcon(draggedId);
-          if (result === "trashed" && target) {
-            const win = windows.find((w) => w.id === target.windowId);
-            if (win) closeWindow(win.id);
-            setSelected((prev) => {
-              const next = new Set(prev);
-              next.delete(draggedId);
-              return next;
-            });
-            showAlert(`${target.label} foi movido para a Lixeira.`);
-          }
-        } else if (pos?.id === draggedId) {
-          const { col, row } = pixelToCell(pos.x, pos.y, grid);
-          if (draggedIcon?.parentId) {
-            moveIconToDesktop(draggedId, col, row);
-          } else {
-            applyIconDrop(draggedId, col, row);
+          const targets = dragIds
+            .map((id) => icons.find((i) => i.id === id))
+            .filter((i): i is DesktopIconModel => Boolean(i));
+          trashIcons(targets);
+        } else if (positions && dragIds.length > 0) {
+          const primaryId = d.primaryId;
+          const primaryPos = positions[primaryId];
+          const primaryOrigin = d.origins[primaryId];
+          if (primaryPos && primaryOrigin) {
+            const { col: primaryCol, row: primaryRow } = pixelToCell(primaryPos.x, primaryPos.y, grid);
+            const dCol = primaryCol - primaryOrigin.col;
+            const dRow = primaryRow - primaryOrigin.row;
+
+            for (const id of dragIds) {
+              const origin = d.origins[id];
+              if (!origin) continue;
+              const col = origin.col + dCol;
+              const row = origin.row + dRow;
+              const icon = resolveDesktopIcon({ icons: allIcons }, id);
+              if (icon?.parentId) {
+                moveIconToDesktop(id, col, row);
+              } else {
+                applyIconDrop(id, col, row);
+              }
+            }
           }
         }
       }
@@ -621,8 +674,9 @@ export function DesktopSurface() {
       </h1>
 
       {icons.map((icon) => {
-        const isDragging = dragPos?.id === icon.id;
-        const pos = isDragging ? dragPos! : cellToPixel(icon.col, icon.row, grid);
+        const isDragging = Boolean(dragPos?.[icon.id]);
+        const dragPixel = dragPos?.[icon.id];
+        const pos = dragPixel ?? cellToPixel(icon.col, icon.row, grid);
         const isSelected = selected.has(icon.id);
 
         return (
@@ -659,6 +713,20 @@ export function DesktopSurface() {
               }
               onOpen={() => openIconWindow(icon)}
               onSelect={(e) => {
+                if (e.shiftKey && lastSelectAnchorRef.current) {
+                  const anchor = lastSelectAnchorRef.current;
+                  const i1 = iconsInGridOrder.findIndex((i) => i.id === anchor);
+                  const i2 = iconsInGridOrder.findIndex((i) => i.id === icon.id);
+                  if (i1 >= 0 && i2 >= 0) {
+                    const lo = Math.min(i1, i2);
+                    const hi = Math.max(i1, i2);
+                    setSelected(new Set(iconsInGridOrder.slice(lo, hi + 1).map((i) => i.id)));
+                  } else {
+                    setSelected(new Set([icon.id]));
+                    lastSelectAnchorRef.current = icon.id;
+                  }
+                  return;
+                }
                 if (e.ctrlKey || e.metaKey) {
                   setSelected((prev) => {
                     const next = new Set(prev);
@@ -666,12 +734,19 @@ export function DesktopSurface() {
                     else next.add(icon.id);
                     return next;
                   });
-                } else {
+                  lastSelectAnchorRef.current = icon.id;
+                  return;
+                }
+                if (!selectedRef.current.has(icon.id) || selectedRef.current.size <= 1) {
                   setSelected(new Set([icon.id]));
+                  lastSelectAnchorRef.current = icon.id;
                 }
               }}
               onContextMenu={(e) => {
-                setSelected(new Set([icon.id]));
+                if (!selectedRef.current.has(icon.id)) {
+                  setSelected(new Set([icon.id]));
+                  lastSelectAnchorRef.current = icon.id;
+                }
                 setContextMenu({
                   x: e.clientX,
                   y: e.clientY,
@@ -680,12 +755,21 @@ export function DesktopSurface() {
                 });
               }}
               onPointerDown={(e) => {
+                const dragIds =
+                  selectedRef.current.has(icon.id) && selectedRef.current.size > 1
+                    ? [...selectedRef.current]
+                    : [icon.id];
+                const origins: IconDrag["origins"] = {};
+                for (const id of dragIds) {
+                  const ic = iconsById.get(id);
+                  if (ic) origins[id] = { col: ic.col, row: ic.row };
+                }
                 pendingIconRef.current = {
-                  id: icon.id,
+                  primaryId: icon.id,
+                  ids: dragIds.filter((id) => origins[id]),
                   startX: e.clientX,
                   startY: e.clientY,
-                  originCol: icon.col,
-                  originRow: icon.row,
+                  origins,
                 };
               }}
             />

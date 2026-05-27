@@ -1,8 +1,13 @@
-import { DOCUMENTOS_NAV } from "./documentosFiles";
 import type { MarkdownDocId } from "./markdownDocs";
 import type { ExplorerNavState } from "./explorerNav";
-import { STEAM_EXPLORER_NAV } from "./explorerNav";
 import type { AppWindow } from "./types";
+
+/** Inline para evitar ciclo desktopIcons → explorerNav → documentosFolder → desktopIcons. */
+const DOCUMENTOS_FOLDER_NAV: ExplorerNavState = { mode: "folder", folderId: "docs" };
+const STEAM_EXPLORER_NAV: ExplorerNavState = {
+  mode: "disk",
+  segments: ["Program Files", "Steam"],
+};
 
 export type DesktopIconKind = "folder" | "pdf" | "md" | "recycle" | "game" | "txt";
 
@@ -19,6 +24,10 @@ export type DesktopIconModel = {
   userItem?: boolean;
   /** Pasta vazia criada na área de trabalho. */
   isUserFolder?: boolean;
+  /** Pasta Documentos built-in (abre janela de pasta com membros fixos). */
+  isDocumentosFolder?: boolean;
+  /** Atalho saiu da pasta Documentos (ainda pode existir no Explorador). */
+  awayFromDocumentosFolder?: boolean;
   /** Ícone dentro de uma pasta (`parentId` = id da pasta). */
   parentId?: string | null;
   createdAt?: number;
@@ -46,9 +55,10 @@ export const INITIAL_DESKTOP_ICONS: DesktopIconModel[] = [
     col: 0,
     row: 0,
     windowType: "explorer",
-    windowId: "explorer",
-    windowTitle: "Explorador de Arquivos",
-    explorerInitialNav: DOCUMENTOS_NAV,
+    windowId: "explorer-docs",
+    windowTitle: "Documentos",
+    isDocumentosFolder: true,
+    explorerInitialNav: DOCUMENTOS_FOLDER_NAV,
   },
   {
     id: "technologies",

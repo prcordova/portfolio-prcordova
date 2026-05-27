@@ -1,8 +1,6 @@
-/** Arquivos exibidos dentro da pasta Documentos (atalhos, sem a pasta pai). */
+/** Arquivos exibidos na visualização rápida Documentos do Explorador (lista canônica). */
 
-import type { ExplorerNavState } from "./explorerNav";
-
-export const DOCUMENTOS_NAV: ExplorerNavState = { mode: "quick", path: "documentos" };
+export { DOCUMENTOS_NAV } from "./explorerNav";
 
 export type DocumentosFileEntry = {
   id: string;

@@ -7,7 +7,6 @@ import {
   MarkdownWindow,
   PersonalizeWindow,
   RecycleBinWindow,
-  FolderWindow,
   TextFileWindow,
 } from "./windows";
 
@@ -27,7 +26,7 @@ export function WindowHost() {
           ) : w.type === "personalize" ? (
             <PersonalizeWindow />
           ) : w.type === "folder" ? (
-            <FolderWindow windowId={w.id} />
+            <ExplorerWindow windowId={w.id} />
           ) : w.type === "textFile" ? (
             <TextFileWindow windowId={w.id} />
           ) : (

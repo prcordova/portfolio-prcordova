@@ -1,7 +1,13 @@
 import type { DesktopIconModel } from "./desktopIcons";
+import { DOCUMENTOS_FOLDER_ID } from "./documentosFolder";
 
 export function isUserDropTargetFolder(icon: DesktopIconModel) {
   return Boolean(icon.isUserFolder || (icon.userItem && icon.windowType === "folder"));
+}
+
+/** Pastas que aceitam soltar atalhos (criadas pelo usuário ou Documentos). */
+export function isFolderDropTarget(icon: DesktopIconModel) {
+  return isUserDropTargetFolder(icon) || icon.id === DOCUMENTOS_FOLDER_ID || Boolean(icon.isDocumentosFolder);
 }
 
 /** Verifica se `iconId` está dentro da árvore de `ancestorFolderId`. */

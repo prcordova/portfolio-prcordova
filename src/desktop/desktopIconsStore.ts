@@ -2,13 +2,19 @@ import { useMemo } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { cellKey } from "./desktopConfig";
+import { DOCUMENTOS_FOLDER_NAV } from "./explorerNav";
+import {
+  DOCUMENTOS_FOLDER_ID,
+  isDocumentosFolderId,
+  isDocumentosMemberId,
+} from "./documentosFolder";
 import { INITIAL_DESKTOP_ICONS, type DesktopIconModel } from "./desktopIcons";
 import { useDesktopClipboardStore } from "./desktopClipboardStore";
 import {
   cloneIconForCopy,
   isCustomDesktopIcon,
   isIconInsideFolder,
-  isUserDropTargetFolder,
+  isFolderDropTarget,
   newDesktopItemId,
 } from "./desktopIconUtils";
 import type { DesktopSortBy } from "./desktopSort";
@@ -33,7 +39,20 @@ function normalizeIcons(icons: DesktopIconModel[]): DesktopIconModel[] {
   const merged: DesktopIconModel[] = [];
 
   for (const builtin of INITIAL_DESKTOP_ICONS) {
-    merged.push(byId.get(builtin.id) ?? builtin);
+    const stored = byId.get(builtin.id);
+    let entry = stored ?? builtin;
+    if (builtin.id === DOCUMENTOS_FOLDER_ID) {
+      entry = {
+        ...builtin,
+        ...entry,
+        windowType: "explorer",
+        windowId: "explorer-docs",
+        windowTitle: "Documentos",
+        isDocumentosFolder: true,
+        explorerInitialNav: DOCUMENTOS_FOLDER_NAV,
+      };
+    }
+    merged.push(entry);
     byId.delete(builtin.id);
   }
 
@@ -127,21 +146,24 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
         const icon = resolveDesktopIcon(state, iconId);
         const folder = resolveDesktopIcon(state, folderId);
         if (!icon || !folder) return "not_found";
-        if (!isUserDropTargetFolder(folder)) return "invalid_target";
+        if (!isFolderDropTarget(folder)) return "invalid_target";
         if (iconId === folderId) return "invalid_target";
         if (isIconInsideFolder(state.icons, folderId, iconId)) return "invalid_cycle";
 
         const children = getFolderChildren(state, folderId);
         const slot = findNextFreeDesktopCell(children);
 
+        const patch: Partial<DesktopIconModel> = {
+          parentId: folderId,
+          col: slot.col,
+          row: slot.row,
+        };
+        if (isDocumentosMemberId(iconId)) {
+          patch.awayFromDocumentosFolder = !isDocumentosFolderId(folderId);
+        }
+
         set((s) => ({
-          icons: normalizeIcons(
-            upsertDesktopIcon(s.icons, iconId, {
-              parentId: folderId,
-              col: slot.col,
-              row: slot.row,
-            })
-          ),
+          icons: normalizeIcons(upsertDesktopIcon(s.icons, iconId, patch)),
         }));
         return "moved";
       },
@@ -155,10 +177,13 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
         const occupant = visible.find((i) => i.id !== iconId && i.col === col && i.row === row);
         const parentId = icon.parentId ?? null;
 
+        const patch: Partial<DesktopIconModel> = { parentId: null, col, row };
+        if (isDocumentosMemberId(iconId)) {
+          patch.awayFromDocumentosFolder = true;
+        }
+
         set((s) => {
-          let icons = normalizeIcons(
-            upsertDesktopIcon(s.icons, iconId, { parentId: null, col, row })
-          );
+          let icons = normalizeIcons(upsertDesktopIcon(s.icons, iconId, patch));
           if (occupant) {
             const origin = parentId
               ? getFolderChildren({ ...s, icons }, parentId).find((i) => i.id === iconId)
@@ -233,8 +258,8 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
           label: "Nova pasta",
           col: slot.col,
           row: slot.row,
-          windowType: "folder",
-          windowId: `folder-${id}`,
+          windowType: "explorer",
+          windowId: `explorer-folder-${id}`,
           windowTitle: "Nova pasta",
           userItem: true,
           isUserFolder: true,
@@ -477,7 +502,7 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
     }),
     {
       name: "portfolio-desktop-icons",
-      version: 3,
+      version: 4,
       partialize: (s) => ({
         icons: s.icons,
         trashedBuiltinIds: s.trashedBuiltinIds,
@@ -487,7 +512,10 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
       }),
       migrate: (persisted, version) => {
         const raw = persisted as Partial<DesktopIconsState>;
-        const icons = normalizeIcons(raw.icons ?? INITIAL_DESKTOP_ICONS);
+        let icons = normalizeIcons(raw.icons ?? INITIAL_DESKTOP_ICONS);
+        if (version < 4) {
+          icons = normalizeIcons(icons);
+        }
         return {
           icons,
           trashedBuiltinIds: raw.trashedBuiltinIds ?? [],

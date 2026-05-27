@@ -1,21 +1,37 @@
 import type { DesktopIconModel } from "./desktopIcons";
+import { folderExplorerNav } from "./explorerNav";
 import type { AppWindow } from "./types";
-import { buildDesktopIconPayload } from "./desktopIconActionsPayload";
 import { defaultWindowRect } from "./windowLayout";
 
 type OpenWindow = (type: AppWindow["type"], opts?: Partial<AppWindow>) => string;
 
-export { buildDesktopIconPayload };
+export function buildDesktopIconPayload(icon: DesktopIconModel): Record<string, unknown> | undefined {
+  const payload: Record<string, unknown> = {};
+  if (icon.isUserFolder || icon.isDocumentosFolder) {
+    payload.initialNav = folderExplorerNav(icon.id);
+    payload.folderId = icon.id;
+  } else if (icon.explorerInitialNav) {
+    payload.initialNav = icon.explorerInitialNav;
+  }
+  if (icon.steamGameId) payload.selectedGameId = icon.steamGameId;
+  if (icon.imageFileSrc) payload.previewImageSrc = icon.imageFileSrc;
+  if (icon.markdownDocId) payload.markdownDocId = icon.markdownDocId;
+  return Object.keys(payload).length > 0 ? payload : undefined;
+}
+
+function openFolderInExplorer(icon: DesktopIconModel, open: OpenWindow) {
+  open("explorer", {
+    id: icon.windowId.startsWith("explorer-") ? icon.windowId : `explorer-folder-${icon.id}`,
+    title: icon.label,
+    icon: "folder",
+    rect: defaultWindowRect("explorer"),
+    payload: buildDesktopIconPayload(icon),
+  });
+}
 
 export function openDesktopIcon(icon: DesktopIconModel, open: OpenWindow) {
-  if (icon.isUserFolder || icon.windowType === "folder") {
-    open("folder", {
-      id: icon.windowId,
-      title: icon.label,
-      icon: "folder",
-      rect: defaultWindowRect("folder"),
-      payload: { folderId: icon.id },
-    });
+  if (icon.isUserFolder || icon.isDocumentosFolder || icon.windowType === "folder") {
+    openFolderInExplorer(icon, open);
     return;
   }
 

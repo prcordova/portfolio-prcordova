@@ -3,6 +3,11 @@ import {
   INITIAL_DESKTOP_ICONS,
   type DesktopIconModel,
 } from "./desktopIcons";
+import {
+  DOCUMENTOS_FOLDER_ID,
+  getDocumentosFolderChildren,
+  isDocumentosFolderId,
+} from "./documentosFolder";
 import { isCustomDesktopIcon, isRootDesktopIcon } from "./desktopIconUtils";
 
 export type TrashedDesktopIcon = {
@@ -30,7 +35,14 @@ export function getIconLocationHint(icon: DesktopIconModel): string {
   if (icon.steamGameId || icon.explorerInitialNav?.mode === "disk") return "Meus jogos · Steam";
   if (icon.imageFileSrc) return "Imagens";
   if (icon.markdownDocId || icon.id === "technologies") return "Documentos";
-  if (icon.id === "docs" || icon.explorerInitialNav?.path === "documentos") return "Documentos";
+  if (
+    icon.id === "docs" ||
+    icon.isDocumentosFolder ||
+    (icon.explorerInitialNav?.mode === "quick" && icon.explorerInitialNav.path === "documentos") ||
+    (icon.explorerInitialNav?.mode === "folder" && icon.explorerInitialNav.folderId === DOCUMENTOS_FOLDER_ID)
+  ) {
+    return "Documentos";
+  }
   if (icon.windowType === "pdf") return "Documentos";
   return "Área de trabalho";
 }
@@ -62,6 +74,10 @@ export function computeVisibleIcons(state: DesktopIconsPersist): DesktopIconMode
 }
 
 export function getFolderChildren(state: DesktopIconsPersist, folderId: string): DesktopIconModel[] {
+  if (isDocumentosFolderId(folderId)) {
+    return getDocumentosFolderChildren(state);
+  }
+
   const trashed = new Set([
     ...state.trashedBuiltinIds,
     ...state.trashedCustom.map((t) => t.id),

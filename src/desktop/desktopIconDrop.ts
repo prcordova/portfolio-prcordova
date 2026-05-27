@@ -1,7 +1,7 @@
 import type { DesktopIconModel } from "./desktopIcons";
 import { cellToPixel, getGridMetrics, pixelToCell } from "./desktopConfig";
 import { resolveDesktopIcon } from "./desktopIconResolve";
-import { isUserDropTargetFolder } from "./desktopIconUtils";
+import { isFolderDropTarget } from "./desktopIconUtils";
 import type { MoveIntoFolderResult, TrashIconResult } from "./desktopIconsStore";
 
 function rectsOverlap(
@@ -49,7 +49,7 @@ export function resolveIconDropAt(
   const dragged = ghostRect(clientX, clientY, metrics);
 
   for (const target of visibleDesktopIcons) {
-    if (target.id === iconId || !isUserDropTargetFolder(target)) continue;
+    if (target.id === iconId || !isFolderDropTarget(target)) continue;
     if (rectsOverlap(dragged, iconRect(target, metrics))) {
       if (target.id !== sourceParentId) return { kind: "folder", folderId: target.id };
       return { kind: "cancelled" };
