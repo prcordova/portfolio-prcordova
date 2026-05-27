@@ -151,22 +151,28 @@ export function ExplorerWindow({ windowId }: { windowId: string }) {
 
   const goSteam = () => goDisk([...STEAM_FOLDER_SEGMENTS]);
 
-  const documentosItems: ExplorerItem[] = [
-    {
-      id: "docs",
-      icon: "folder",
-      label: "Documentos",
-      hint: "Pasta",
-      onOpen: () => goQuick("documentos"),
-    },
-    {
-      id: "resume",
-      icon: "pdf",
-      label: "Currículo - Pedro Cordova.pdf",
-      hint: "PDF",
-      onOpen: () => open("pdf", { id: "resume", title: "Currículo - Pedro Cordova.pdf" }),
-    },
-  ];
+  const documentosItems: ExplorerItem[] = useMemo(
+    () =>
+      DOCUMENTOS_FILES.map((file) => ({
+        id: file.id,
+        icon: (file.kind === "pdf" ? "pdf" : "md") as ExplorerItemIcon,
+        label: file.label,
+        hint: file.hint,
+        onOpen: () => {
+          if (file.kind === "pdf") {
+            open("pdf", { id: "resume", title: file.label, icon: "pdf" });
+            return;
+          }
+          open("markdown", {
+            id: "technologies-md",
+            title: "Tecnologias.md",
+            icon: "md",
+            payload: { markdownDocId: "technologies" satisfies MarkdownDocId },
+          });
+        },
+      })),
+    [open]
+  );
 
   const imageItems: ExplorerItem[] = EXPLORER_IMAGES.map((img) => ({
     id: img.id,
