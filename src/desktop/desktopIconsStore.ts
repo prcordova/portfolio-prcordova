@@ -3,10 +3,20 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { cellKey } from "./desktopConfig";
 import { INITIAL_DESKTOP_ICONS, type DesktopIconModel } from "./desktopIcons";
+import { useDesktopClipboardStore } from "./desktopClipboardStore";
+import {
+  cloneIconForCopy,
+  isCustomDesktopIcon,
+  isRootDesktopIcon,
+  newDesktopItemId,
+} from "./desktopIconUtils";
+import type { DesktopSortBy } from "./desktopSort";
+import { sortRootIcons } from "./desktopSort";
 import {
   canTrashDesktopIcon,
   computeVisibleIcons,
   getBuiltinDefault,
+  getFolderChildren,
   listTrashedItems,
   type DesktopIconsPersist,
   type TrashedDesktopIcon,
@@ -26,14 +36,7 @@ function normalizeIcons(icons: DesktopIconModel[]): DesktopIconModel[] {
   }
 
   for (const icon of byId.values()) {
-    if (
-      icon.steamGameId ||
-      icon.imageFileSrc ||
-      icon.id.startsWith("desktop-game-") ||
-      icon.id.startsWith("desktop-image-")
-    ) {
-      merged.push(icon);
-    }
+    if (isCustomDesktopIcon(icon)) merged.push(icon);
   }
 
   return merged;
@@ -53,25 +56,36 @@ export function findNextFreeDesktopCell(icons: DesktopIconModel[]) {
 
 export type ShortcutAddResult = "added" | "exists" | "unknown";
 export type TrashIconResult = "trashed" | "not_allowed" | "not_found";
+export type PasteResult = "pasted" | "empty" | "no_space";
 
 type DesktopIconsState = DesktopIconsPersist & {
+  sortBy: DesktopSortBy;
+  userFileContents: Record<string, string>;
   setIcons: (icons: DesktopIconModel[]) => void;
+  setSortBy: (sortBy: DesktopSortBy) => void;
   moveIcon: (id: string, col: number, row: number) => void;
+  renameIcon: (id: string, label: string) => boolean;
   addSteamGameShortcut: (gameId: string, position?: { col: number; row: number }) => ShortcutAddResult;
   addImageFileShortcut: (src: string, label: string, position?: { col: number; row: number }) => ShortcutAddResult;
+  createUserFolder: (parentId?: string | null) => string;
+  createUserTextFile: (parentId?: string | null) => string;
+  setUserFileContent: (userFileId: string, content: string) => void;
+  getUserFileContent: (userFileId: string) => string;
+  pasteFromClipboard: () => PasteResult;
   trashIcon: (id: string) => TrashIconResult;
   restoreFromTrash: (id: string) => boolean;
   getVisibleIcons: () => DesktopIconModel[];
   getTrashedItems: () => TrashedDesktopIcon[];
+  getFolderChildren: (folderId: string) => DesktopIconModel[];
 };
+
+function snapshotForTrash(icon: DesktopIconModel): DesktopIconModel {
+  return { ...icon };
+}
 
 function safeImageId(src: string) {
   const base = src.split("/").pop()?.replace(/\.[^.]+$/, "") ?? "img";
   return base.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-}
-
-function snapshotForTrash(icon: DesktopIconModel): DesktopIconModel {
-  return { ...icon };
 }
 
 export const useDesktopIconsStore = create<DesktopIconsState>()(
@@ -80,38 +94,201 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
       icons: INITIAL_DESKTOP_ICONS,
       trashedBuiltinIds: [],
       trashedCustom: [],
+      sortBy: "name",
+      userFileContents: {},
 
       getVisibleIcons: () => computeVisibleIcons(get()),
       getTrashedItems: () => listTrashedItems(get()),
+      getFolderChildren: (folderId) => getFolderChildren(get(), folderId),
 
       setIcons: (icons) => set({ icons: normalizeIcons(icons) }),
 
-      moveIcon: (id, col, row) => {
+      setSortBy: (sortBy) => {
         const visible = computeVisibleIcons(get());
-        const origin = visible.find((i) => i.id === id);
-        if (!origin) return;
+        const sorted = sortRootIcons(visible, sortBy);
+        const sortedIds = new Set(sorted.map((i) => i.id));
+        set((s) => ({
+          sortBy,
+          icons: s.icons.map((i) => {
+            if (!sortedIds.has(i.id)) return i;
+            const next = sorted.find((x) => x.id === i.id);
+            return next ?? i;
+          }),
+        }));
+      },
+
+      moveIcon: (id, col, row) => {
+        const state = get();
+        const icon = state.icons.find((i) => i.id === id);
+        if (!icon) return;
+
+        const scopeIcons = icon.parentId
+          ? getFolderChildren(state, icon.parentId)
+          : computeVisibleIcons(state);
 
         set((s) => {
-          const occupant = s.icons.find((i) => i.id !== id && i.col === col && i.row === row);
+          const occupant = s.icons.find(
+            (i) => i.id !== id && i.col === col && i.row === row && i.parentId === icon.parentId
+          );
           const patchIcon = (i: DesktopIconModel) =>
-            i.id === id ? { ...i, col, row } : i;
+            i.id === id ? { ...i, col, row, modifiedAt: Date.now() } : i;
 
           if (!occupant) {
             const hasEntry = s.icons.some((i) => i.id === id);
-            if (hasEntry) {
-              return { icons: s.icons.map(patchIcon) };
-            }
+            if (hasEntry) return { icons: s.icons.map(patchIcon) };
+            const origin = scopeIcons.find((i) => i.id === id);
+            if (!origin) return s;
             return { icons: [...s.icons, { ...origin, col, row }] };
           }
 
+          const origin = scopeIcons.find((i) => i.id === id);
+          if (!origin) return s;
+
           return {
             icons: s.icons.map((i) => {
-              if (i.id === id) return { ...i, col, row };
+              if (i.id === id) return { ...i, col, row, modifiedAt: Date.now() };
               if (i.id === occupant.id) return { ...i, col: origin.col, row: origin.row };
               return i;
             }),
           };
         });
+      },
+
+      renameIcon: (id, label) => {
+        const trimmed = label.trim();
+        if (!trimmed || id === "recycle") return false;
+        set((s) => ({
+          icons: s.icons.map((i) =>
+            i.id === id
+              ? {
+                  ...i,
+                  label: trimmed,
+                  windowTitle: i.isUserFolder || i.userFileId ? trimmed : i.windowTitle,
+                  modifiedAt: Date.now(),
+                }
+              : i
+          ),
+        }));
+        return true;
+      },
+
+      createUserFolder: (parentId = null) => {
+        const now = Date.now();
+        const id = newDesktopItemId("user-folder");
+        const scope = parentId ? getFolderChildren(get(), parentId) : computeVisibleIcons(get());
+        const slot = findNextFreeDesktopCell(scope);
+        const icon: DesktopIconModel = {
+          id,
+          icon: "folder",
+          label: "Nova pasta",
+          col: slot.col,
+          row: slot.row,
+          windowType: "folder",
+          windowId: `folder-${id}`,
+          windowTitle: "Nova pasta",
+          userItem: true,
+          isUserFolder: true,
+          parentId: parentId ?? null,
+          createdAt: now,
+          modifiedAt: now,
+        };
+        set((s) => ({ icons: [...s.icons, icon] }));
+        return id;
+      },
+
+      createUserTextFile: (parentId = null) => {
+        const now = Date.now();
+        const id = newDesktopItemId("user-txt");
+        const userFileId = id;
+        const label = "Novo Documento de Texto.txt";
+        const scope = parentId ? getFolderChildren(get(), parentId) : computeVisibleIcons(get());
+        const slot = findNextFreeDesktopCell(scope);
+        const icon: DesktopIconModel = {
+          id,
+          icon: "txt",
+          label,
+          col: slot.col,
+          row: slot.row,
+          windowType: "textFile",
+          windowId: `text-${id}`,
+          windowTitle: label,
+          userItem: true,
+          userFileId,
+          parentId: parentId ?? null,
+          createdAt: now,
+          modifiedAt: now,
+          sizeKb: 1,
+        };
+        set((s) => ({
+          icons: [...s.icons, icon],
+          userFileContents: { ...s.userFileContents, [userFileId]: "" },
+        }));
+        return id;
+      },
+
+      setUserFileContent: (userFileId, content) => {
+        set((s) => ({
+          userFileContents: { ...s.userFileContents, [userFileId]: content },
+          icons: s.icons.map((i) =>
+            i.userFileId === userFileId ? { ...i, modifiedAt: Date.now(), sizeKb: Math.max(1, Math.ceil(content.length / 1024)) } : i
+          ),
+        }));
+      },
+
+      getUserFileContent: (userFileId) => get().userFileContents[userFileId] ?? "",
+
+      pasteFromClipboard: () => {
+        const clip = useDesktopClipboardStore.getState().clipboard;
+        if (!clip?.items.length) return "empty";
+
+        const state = get();
+        let visible = computeVisibleIcons(state);
+        const additions: DesktopIconModel[] = [];
+        const updates: DesktopIconModel[] = [];
+        const contentPatch: Record<string, string> = {};
+
+        for (const item of clip.items) {
+          if (clip.mode === "cut") {
+            const existing = state.icons.find((i) => i.id === item.id);
+            if (!existing) continue;
+            const slot = findNextFreeDesktopCell([...visible, ...additions]);
+            const moved = {
+              ...existing,
+              col: slot.col,
+              row: slot.row,
+              parentId: null,
+              modifiedAt: Date.now(),
+            };
+            updates.push(moved);
+            visible = [...visible.filter((i) => i.id !== item.id), moved];
+          } else {
+            const clone = cloneIconForCopy(item);
+            const slot = findNextFreeDesktopCell([...visible, ...additions]);
+            clone.col = slot.col;
+            clone.row = slot.row;
+            if (clone.userFileId && item.userFileId) {
+              contentPatch[clone.userFileId] = state.userFileContents[item.userFileId] ?? "";
+            }
+            additions.push(clone);
+            visible = [...visible, clone];
+          }
+        }
+
+        if (!additions.length && !updates.length) return "no_space";
+
+        set((s) => {
+          let icons = [...s.icons];
+          for (const u of updates) {
+            icons = icons.map((i) => (i.id === u.id ? u : i));
+          }
+          return {
+            icons: normalizeIcons([...icons, ...additions]),
+            userFileContents: { ...s.userFileContents, ...contentPatch },
+          };
+        });
+
+        useDesktopClipboardStore.getState().clear();
+        return "pasted";
       },
 
       addSteamGameShortcut: (gameId, position) => {
@@ -123,6 +300,7 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
 
         const slot = position ?? findNextFreeDesktopCell(visible);
         const thumb = gameImageSrc(game) ?? undefined;
+        const now = Date.now();
 
         const icon: DesktopIconModel = {
           id: `desktop-game-${gameId}`,
@@ -136,6 +314,8 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
           explorerInitialNav: STEAM_EXPLORER_NAV,
           steamGameId: gameId,
           thumbnailSrc: thumb,
+          createdAt: now,
+          modifiedAt: now,
         };
 
         set((s) => ({
@@ -154,6 +334,7 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
 
         const fileId = safeImageId(src);
         const slot = position ?? findNextFreeDesktopCell(visible);
+        const now = Date.now();
 
         const icon: DesktopIconModel = {
           id: `desktop-image-${fileId}`,
@@ -167,6 +348,8 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
           explorerInitialNav: { mode: "quick", path: "imagens" },
           imageFileSrc: src,
           thumbnailSrc: src,
+          createdAt: now,
+          modifiedAt: now,
         };
 
         set((s) => ({
@@ -181,16 +364,19 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
         if (!canTrashDesktopIcon(id)) return "not_allowed";
 
         const visible = computeVisibleIcons(get());
-        const icon = visible.find((i) => i.id === id);
+        const inFolder = get().icons.some((i) => i.parentId && i.id === id);
+        const icon =
+          visible.find((i) => i.id === id) ?? (inFolder ? get().icons.find((i) => i.id === id) : undefined);
         if (!icon) return "not_found";
 
         const isBuiltin = Boolean(getBuiltinDefault(id));
 
         set((s) => {
+          const childIds = s.icons.filter((i) => i.parentId === id).map((i) => i.id);
           if (isBuiltin) {
             if (s.trashedBuiltinIds.includes(id)) return s;
             return {
-              icons: s.icons.filter((i) => i.id !== id),
+              icons: s.icons.filter((i) => i.id !== id && !childIds.includes(i.id)),
               trashedBuiltinIds: [...s.trashedBuiltinIds, id],
               trashedCustom: s.trashedCustom,
             };
@@ -198,7 +384,7 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
 
           if (s.trashedCustom.some((t) => t.id === id)) return s;
           return {
-            icons: s.icons.filter((i) => i.id !== id),
+            icons: s.icons.filter((i) => i.id !== id && !childIds.includes(i.id)),
             trashedBuiltinIds: s.trashedBuiltinIds,
             trashedCustom: [
               ...s.trashedCustom,
@@ -212,6 +398,7 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
           };
         });
 
+        useDesktopClipboardStore.getState().clear();
         return "trashed";
       },
 
@@ -240,21 +427,23 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
     }),
     {
       name: "portfolio-desktop-icons",
-      version: 2,
+      version: 3,
+      partialize: (s) => ({
+        icons: s.icons,
+        trashedBuiltinIds: s.trashedBuiltinIds,
+        trashedCustom: s.trashedCustom,
+        sortBy: s.sortBy,
+        userFileContents: s.userFileContents,
+      }),
       migrate: (persisted, version) => {
         const raw = persisted as Partial<DesktopIconsState>;
         const icons = normalizeIcons(raw.icons ?? INITIAL_DESKTOP_ICONS);
-        if (version < 2) {
-          return {
-            icons,
-            trashedBuiltinIds: raw.trashedBuiltinIds ?? [],
-            trashedCustom: raw.trashedCustom ?? [],
-          };
-        }
         return {
           icons,
           trashedBuiltinIds: raw.trashedBuiltinIds ?? [],
           trashedCustom: raw.trashedCustom ?? [],
+          sortBy: raw.sortBy ?? "name",
+          userFileContents: raw.userFileContents ?? {},
         };
       },
     }

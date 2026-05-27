@@ -3,6 +3,7 @@ import { INITIAL_DESKTOP_ICONS } from "./desktopIcons";
 import { useDesktopIconsStore } from "./desktopIconsStore";
 import { DEFAULT_WALLPAPER, usePersonalizeStore } from "./personalizeStore";
 import { useDesktopStore } from "./store";
+import { useDesktopClipboardStore } from "./desktopClipboardStore";
 import { useUiStore } from "./uiStore";
 
 const PERSIST_KEYS = ["portfolio-desktop-icons", "portfolio-desktop-wallpaper"] as const;
@@ -13,6 +14,7 @@ export async function formatPc(): Promise<boolean> {
   if (!confirmed) return false;
 
   useUiStore.getState().resetTransientUi();
+  useDesktopClipboardStore.getState().clear();
 
   useDesktopStore.setState({
     windows: [],

@@ -1,22 +1,35 @@
 import type { DesktopIconModel } from "./desktopIcons";
 import type { AppWindow } from "./types";
+import { buildDesktopIconPayload } from "./desktopIconActionsPayload";
 import { defaultWindowRect } from "./windowLayout";
 
-type OpenWindow = (
-  type: AppWindow["type"],
-  opts?: Partial<AppWindow>
-) => string;
+type OpenWindow = (type: AppWindow["type"], opts?: Partial<AppWindow>) => string;
 
-export function buildDesktopIconPayload(icon: DesktopIconModel): Record<string, unknown> | undefined {
-  const payload: Record<string, unknown> = {};
-  if (icon.explorerInitialNav) payload.initialNav = icon.explorerInitialNav;
-  if (icon.steamGameId) payload.selectedGameId = icon.steamGameId;
-  if (icon.imageFileSrc) payload.previewImageSrc = icon.imageFileSrc;
-  if (icon.markdownDocId) payload.markdownDocId = icon.markdownDocId;
-  return Object.keys(payload).length > 0 ? payload : undefined;
-}
+export { buildDesktopIconPayload };
 
 export function openDesktopIcon(icon: DesktopIconModel, open: OpenWindow) {
+  if (icon.isUserFolder || icon.windowType === "folder") {
+    open("folder", {
+      id: icon.windowId,
+      title: icon.label,
+      icon: "folder",
+      rect: defaultWindowRect("folder"),
+      payload: { folderId: icon.id },
+    });
+    return;
+  }
+
+  if (icon.windowType === "textFile" || icon.userFileId) {
+    open("textFile", {
+      id: icon.windowId,
+      title: icon.label,
+      icon: "txt",
+      rect: defaultWindowRect("textFile"),
+      payload: { userFileId: icon.userFileId ?? icon.id },
+    });
+    return;
+  }
+
   const preset =
     icon.windowType === "explorer"
       ? "explorer"
@@ -36,7 +49,9 @@ export function openDesktopIcon(icon: DesktopIconModel, open: OpenWindow) {
           ? "pdf"
           : icon.icon === "md"
             ? "md"
-            : "folder",
+            : icon.icon === "txt"
+              ? "txt"
+              : "folder",
     rect: defaultWindowRect(preset),
     payload: buildDesktopIconPayload(icon),
   });

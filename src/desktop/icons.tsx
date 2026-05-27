@@ -20,6 +20,20 @@ export function AppIcon({
     );
   }
 
+  if (kind === "txt") {
+    return (
+      <svg width={s} height={s} viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="#2b579a" d="M6 2h9l3 3v17H6V2Z" />
+        <path fill="#fff" opacity=".85" d="M15 2v4h4" />
+        <path
+          fill="#fff"
+          d="M8 8.5h5v1.2H8V8.5Zm0 2.8h8v1.2H8v-1.2Zm0 2.8h6v1.2H8v-1.2Z"
+          opacity=".9"
+        />
+      </svg>
+    );
+  }
+
   if (kind === "md") {
     return (
       <svg width={s} height={s} viewBox="0 0 24 24" aria-hidden="true">

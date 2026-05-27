@@ -1,18 +1,32 @@
+import { DESKTOP_SORT_LABELS, type DesktopSortBy } from "./desktopSort";
+
 export type ContextMenuItem =
-  | { type: "item"; label: string; disabled?: boolean }
+  | { type: "item"; label: string; disabled?: boolean; submenu?: ContextMenuItem[] }
   | { type: "separator" };
 
+const SORT_SUBMENU: ContextMenuItem[] = (Object.keys(DESKTOP_SORT_LABELS) as DesktopSortBy[]).map(
+  (key) => ({
+    type: "item" as const,
+    label: DESKTOP_SORT_LABELS[key],
+  })
+);
+
+const NEW_SUBMENU: ContextMenuItem[] = [
+  { type: "item", label: "Pasta" },
+  { type: "item", label: "Documento de texto" },
+];
+
 export const DESKTOP_CONTEXT_MENU: ContextMenuItem[] = [
-  { type: "item", label: "Visualizar" },
-  { type: "item", label: "Ordenar por" },
+  { type: "item", label: "Visualizar", disabled: true },
+  { type: "item", label: "Ordenar por", submenu: SORT_SUBMENU },
   { type: "item", label: "Atualizar" },
   { type: "separator" },
-  { type: "item", label: "Colar", disabled: true },
+  { type: "item", label: "Colar" },
   { type: "item", label: "Colar atalho", disabled: true },
   { type: "item", label: "Desfazer Copiar", disabled: true },
   { type: "separator" },
-  { type: "item", label: "Novo" },
-  { type: "item", label: "Configurações de exibição" },
+  { type: "item", label: "Novo", submenu: NEW_SUBMENU },
+  { type: "item", label: "Configurações de exibição", disabled: true },
   { type: "separator" },
   { type: "item", label: "Personalizar" },
 ];
@@ -36,14 +50,23 @@ export const IMAGE_CONTEXT_MENU: ContextMenuItem[] = [
 export const ICON_CONTEXT_MENU: ContextMenuItem[] = [
   { type: "item", label: "Abrir" },
   { type: "separator" },
-  { type: "item", label: "Executar como administrador" },
+  { type: "item", label: "Executar como administrador", disabled: true },
   { type: "item", label: "Abrir local do arquivo" },
   { type: "separator" },
   { type: "item", label: "Recortar" },
   { type: "item", label: "Copiar" },
-  { type: "item", label: "Criar atalho" },
+  { type: "item", label: "Criar atalho", disabled: true },
   { type: "item", label: "Excluir" },
   { type: "item", label: "Renomear" },
   { type: "separator" },
-  { type: "item", label: "Propriedades" },
+  { type: "item", label: "Propriedades", disabled: true },
 ];
+
+export function desktopContextMenu(pasteEnabled: boolean): ContextMenuItem[] {
+  return DESKTOP_CONTEXT_MENU.map((item) => {
+    if (item.type === "item" && item.label === "Colar") {
+      return { ...item, disabled: !pasteEnabled };
+    }
+    return item;
+  });
+}

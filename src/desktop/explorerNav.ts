@@ -13,6 +13,8 @@ export const STEAM_EXPLORER_NAV: ExplorerNavState = {
   segments: [...STEAM_FOLDER_SEGMENTS],
 };
 
+export const DESKTOP_EXPLORER_NAV: ExplorerNavState = { mode: "quick", path: "desktop" };
+
 const QUICK_PATHS = new Set<ExplorerQuickPath>(["desktop", "documentos", "downloads", "imagens"]);
 
 export function parseExplorerInitialNav(payload: Record<string, unknown> | undefined): ExplorerNavState | null {

@@ -3,6 +3,7 @@ import {
   INITIAL_DESKTOP_ICONS,
   type DesktopIconModel,
 } from "./desktopIcons";
+import { isCustomDesktopIcon, isRootDesktopIcon } from "./desktopIconUtils";
 
 export type TrashedDesktopIcon = {
   id: string;
@@ -23,7 +24,9 @@ export function getBuiltinDefault(id: string): DesktopIconModel | undefined {
 }
 
 export function getIconLocationHint(icon: DesktopIconModel): string {
+  if (icon.parentId) return "Pasta";
   if (icon.id === "recycle") return "Área de trabalho";
+  if (icon.isUserFolder || (icon.userItem && icon.icon === "folder")) return "Área de trabalho";
   if (icon.steamGameId || icon.explorerInitialNav?.mode === "disk") return "Meus jogos · Steam";
   if (icon.imageFileSrc) return "Imagens";
   if (icon.markdownDocId || icon.id === "technologies") return "Documentos";
@@ -49,17 +52,19 @@ export function computeVisibleIcons(state: DesktopIconsPersist): DesktopIconMode
 
   for (const icon of byId.values()) {
     if (trashed.has(icon.id)) continue;
-    if (
-      icon.steamGameId ||
-      icon.imageFileSrc ||
-      icon.id.startsWith("desktop-game-") ||
-      icon.id.startsWith("desktop-image-")
-    ) {
-      merged.push(icon);
-    }
+    if (!isRootDesktopIcon(icon)) continue;
+    if (isCustomDesktopIcon(icon)) merged.push(icon);
   }
 
   return merged;
+}
+
+export function getFolderChildren(state: DesktopIconsPersist, folderId: string): DesktopIconModel[] {
+  const trashed = new Set([
+    ...state.trashedBuiltinIds,
+    ...state.trashedCustom.map((t) => t.id),
+  ]);
+  return state.icons.filter((i) => i.parentId === folderId && !trashed.has(i.id));
 }
 
 export function listTrashedItems(state: DesktopIconsPersist): TrashedDesktopIcon[] {
@@ -77,5 +82,8 @@ export function listTrashedItems(state: DesktopIconsPersist): TrashedDesktopIcon
 }
 
 export function canTrashDesktopIcon(id: string) {
-  return id !== "recycle" && (BUILTIN_DESKTOP_ICON_IDS.has(id) || id.startsWith("desktop-"));
+  return (
+    id !== "recycle" &&
+    (BUILTIN_DESKTOP_ICON_IDS.has(id) || id.startsWith("desktop-") || id.startsWith("user-"))
+  );
 }

@@ -1,6 +1,13 @@
-export type WindowType = "explorer" | "pdf" | "markdown" | "recycleBin" | "personalize";
+export type WindowType =
+  | "explorer"
+  | "pdf"
+  | "markdown"
+  | "recycleBin"
+  | "personalize"
+  | "folder"
+  | "textFile";
 
-export type WindowIcon = "folder" | "pdf" | "md" | "recycle" | "personalize";
+export type WindowIcon = "folder" | "pdf" | "md" | "recycle" | "personalize" | "txt";
 
 export type WindowId = string;
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { ContextMenu, type ContextMenuState } from "./ContextMenu";
 import { CustomAlert } from "./CustomAlert";
@@ -15,8 +15,11 @@ import {
   Z_DESKTOP_MARQUEE,
   Z_DESKTOP_WELCOME,
 } from "./desktopConfig";
-import { DESKTOP_CONTEXT_MENU, ICON_CONTEXT_MENU } from "./contextMenuItems";
+import { desktopContextMenu, ICON_CONTEXT_MENU } from "./contextMenuItems";
+import { useDesktopClipboardStore } from "./desktopClipboardStore";
 import { isDesktopShortcutDrag, openDesktopIcon, readDesktopShortcutDrag } from "./desktopIconActions";
+import { openIconFileLocation } from "./desktopOpenLocation";
+import { DESKTOP_SORT_LABELS, type DesktopSortBy } from "./desktopSort";
 import { applyDesktopShortcutAt, shortcutResultMessage } from "./desktopShortcutDrop";
 import type { DesktopIconModel } from "./desktopIcons";
 import { useDesktopIconsStore, useVisibleDesktopIcons } from "./desktopIconsStore";
@@ -40,6 +43,14 @@ type DragState = { kind: "marquee"; startX: number; startY: number } | { kind: "
 type PendingIcon = IconDrag | null;
 
 const DRAG_THRESHOLD = 5;
+const REFRESH_FLASH_MS = 700;
+
+function sortByFromMenuLabel(label: string): DesktopSortBy | null {
+  const found = (Object.entries(DESKTOP_SORT_LABELS) as [DesktopSortBy, string][]).find(
+    ([, text]) => text === label
+  );
+  return found?.[0] ?? null;
+}
 
 function normRect(m: NonNullable<Marquee>) {
   const left = Math.min(m.x1, m.x2);
@@ -77,6 +88,15 @@ export function DesktopSurface() {
   const icons = useVisibleDesktopIcons();
   const moveIcon = useDesktopIconsStore((s) => s.moveIcon);
   const trashIcon = useDesktopIconsStore((s) => s.trashIcon);
+  const renameIcon = useDesktopIconsStore((s) => s.renameIcon);
+  const setSortBy = useDesktopIconsStore((s) => s.setSortBy);
+  const createUserFolder = useDesktopIconsStore((s) => s.createUserFolder);
+  const createUserTextFile = useDesktopIconsStore((s) => s.createUserTextFile);
+  const pasteFromClipboard = useDesktopIconsStore((s) => s.pasteFromClipboard);
+  const clipboardCopy = useDesktopClipboardStore((s) => s.setCopy);
+  const clipboardCut = useDesktopClipboardStore((s) => s.setCut);
+  const cutIconIds = useDesktopClipboardStore((s) => s.cutIconIds);
+  const hasClipboard = useDesktopClipboardStore((s) => s.hasClipboard);
   const closeWindow = useDesktopStore((s) => s.close);
   const windows = useDesktopStore((s) => s.windows);
   const grid = getGridMetrics(isMobile);
@@ -86,6 +106,9 @@ export function DesktopSurface() {
   const [dragPos, setDragPos] = useState<{ id: string; x: number; y: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
   const [recycleDropHover, setRecycleDropHover] = useState(false);
+  const [iconsRefreshing, setIconsRefreshing] = useState(false);
+  const [renamingIconId, setRenamingIconId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
 
   const pendingIconRef = useRef<PendingIcon>(null);
   const dragPosRef = useRef(dragPos);
@@ -94,6 +117,150 @@ export function DesktopSurface() {
   dragRef.current = drag;
 
   const openIconWindow = useCallback((icon: DesktopIconModel) => openDesktopIcon(icon, open), [open]);
+
+  const iconsById = useMemo(() => new Map(icons.map((i) => [i.id, i])), [icons]);
+
+  const resolveSelection = useCallback(
+    (primaryId: string) => {
+      const ids = selected.size > 0 && selected.has(primaryId) ? [...selected] : [primaryId];
+      return ids.map((id) => iconsById.get(id)).filter((i): i is DesktopIconModel => Boolean(i));
+    },
+    [selected, iconsById]
+  );
+
+  const beginRename = useCallback((icon: DesktopIconModel) => {
+    setRenamingIconId(icon.id);
+    setRenameDraft(icon.label);
+    setSelected(new Set([icon.id]));
+  }, []);
+
+  const commitRename = useCallback(() => {
+    if (renamingIconId) renameIcon(renamingIconId, renameDraft);
+    setRenamingIconId(null);
+  }, [renamingIconId, renameDraft, renameIcon]);
+
+  const triggerRefreshFlash = useCallback(() => {
+    setIconsRefreshing(true);
+    window.setTimeout(() => setIconsRefreshing(false), REFRESH_FLASH_MS);
+  }, []);
+
+  const trashIcons = useCallback(
+    (targets: DesktopIconModel[]) => {
+      for (const target of targets) {
+        const result = trashIcon(target.id);
+        if (result === "trashed") {
+          const win = windows.find((w) => w.id === target.windowId);
+          if (win) closeWindow(win.id);
+          setSelected((prev) => {
+            const next = new Set(prev);
+            next.delete(target.id);
+            return next;
+          });
+          showAlert(`${target.label} foi movido para a Lixeira.`);
+        }
+      }
+    },
+    [trashIcon, windows, closeWindow, showAlert]
+  );
+
+  const handleDesktopMenuAction = useCallback(
+    (label: string, parentLabel?: string) => {
+      if (label === "Personalizar") {
+        open("personalize", {
+          id: "personalize",
+          title: "Personalizar área de trabalho",
+          icon: "personalize",
+        });
+        return true;
+      }
+      if (label === "Atualizar") {
+        triggerRefreshFlash();
+        return true;
+      }
+      if (parentLabel === "Ordenar por") {
+        const sortBy = sortByFromMenuLabel(label);
+        if (sortBy) {
+          setSortBy(sortBy);
+          triggerRefreshFlash();
+        }
+        return true;
+      }
+      if (parentLabel === "Novo") {
+        if (label === "Pasta") {
+          const id = createUserFolder(null);
+          const created = useDesktopIconsStore.getState().icons.find((i) => i.id === id);
+          if (created) beginRename(created);
+          return true;
+        }
+        if (label === "Documento de texto") {
+          const id = createUserTextFile(null);
+          const created = useDesktopIconsStore.getState().icons.find((i) => i.id === id);
+          if (created) beginRename(created);
+          return true;
+        }
+      }
+      if (label === "Colar") {
+        const result = pasteFromClipboard();
+        if (result === "pasted") showAlert("Itens colados na Área de Trabalho.");
+        return true;
+      }
+      return false;
+    },
+    [
+      open,
+      triggerRefreshFlash,
+      setSortBy,
+      createUserFolder,
+      createUserTextFile,
+      beginRename,
+      pasteFromClipboard,
+      showAlert,
+    ]
+  );
+
+  const handleIconMenuAction = useCallback(
+    (label: string, icon: DesktopIconModel) => {
+      const targets = resolveSelection(icon.id);
+
+      if (label === "Abrir") {
+        openIconWindow(icon);
+        return true;
+      }
+      if (label === "Abrir local do arquivo") {
+        openIconFileLocation(icon, open);
+        return true;
+      }
+      if (label === "Copiar") {
+        clipboardCopy(targets);
+        showAlert(targets.length > 1 ? `${targets.length} itens copiados.` : "Item copiado.");
+        return true;
+      }
+      if (label === "Recortar") {
+        if (targets.some((t) => t.id === "recycle")) return true;
+        clipboardCut(targets);
+        return true;
+      }
+      if (label === "Excluir") {
+        trashIcons(targets.filter((t) => t.id !== "recycle"));
+        return true;
+      }
+      if (label === "Renomear") {
+        if (targets.length === 1) beginRename(targets[0]!);
+        return true;
+      }
+      return false;
+    },
+    [
+      resolveSelection,
+      openIconWindow,
+      open,
+      clipboardCopy,
+      clipboardCut,
+      trashIcons,
+      beginRename,
+      showAlert,
+    ]
+  );
 
   const applyIconDrop = useCallback(
     (id: string, col: number, row: number) => {
@@ -261,18 +428,8 @@ export function DesktopSurface() {
     setContextMenu({
       x: e.clientX,
       y: e.clientY,
-      items: DESKTOP_CONTEXT_MENU,
-      onAction: (label) => {
-        if (label === "Personalizar") {
-          open("personalize", {
-            id: "personalize",
-            title: "Personalizar área de trabalho",
-            icon: "personalize",
-          });
-          return true;
-        }
-        return false;
-      },
+      items: desktopContextMenu(hasClipboard()),
+      onAction: handleDesktopMenuAction,
     });
   };
 
@@ -343,6 +500,13 @@ export function DesktopSurface() {
               label={icon.label}
               selected={isSelected}
               isDragging={isDragging}
+              isCut={cutIconIds.includes(icon.id)}
+              refreshFlash={iconsRefreshing}
+              renaming={renamingIconId === icon.id}
+              renameValue={renameDraft}
+              onRenameChange={setRenameDraft}
+              onRenameCommit={commitRename}
+              onRenameCancel={() => setRenamingIconId(null)}
               dropHighlight={icon.id === "recycle" && recycleDropHover}
               onOpen={() => openIconWindow(icon)}
               onSelect={(e) => {
@@ -363,13 +527,7 @@ export function DesktopSurface() {
                   x: e.clientX,
                   y: e.clientY,
                   items: ICON_CONTEXT_MENU,
-                  onAction: (label) => {
-                    if (label === "Abrir") {
-                      openIconWindow(icon);
-                      return true;
-                    }
-                    return false;
-                  },
+                  onAction: (label) => handleIconMenuAction(label, icon),
                 });
               }}
               onPointerDown={(e) => {

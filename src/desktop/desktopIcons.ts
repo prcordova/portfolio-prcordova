@@ -4,7 +4,7 @@ import type { ExplorerNavState } from "./explorerNav";
 import { STEAM_EXPLORER_NAV } from "./explorerNav";
 import type { AppWindow } from "./types";
 
-export type DesktopIconKind = "folder" | "pdf" | "md" | "recycle" | "game";
+export type DesktopIconKind = "folder" | "pdf" | "md" | "recycle" | "game" | "txt";
 
 export type DesktopIconModel = {
   id: string;
@@ -15,6 +15,17 @@ export type DesktopIconModel = {
   windowType: AppWindow["type"];
   windowId: string;
   windowTitle: string;
+  /** Item criado pelo usuário (pasta/arquivo) ou cópia de atalho. */
+  userItem?: boolean;
+  /** Pasta vazia criada na área de trabalho. */
+  isUserFolder?: boolean;
+  /** Ícone dentro de uma pasta (`parentId` = id da pasta). */
+  parentId?: string | null;
+  createdAt?: number;
+  modifiedAt?: number;
+  sizeKb?: number;
+  /** Conteúdo de arquivo .txt do usuário (chave = userFileId). */
+  userFileId?: string;
   /** Abre o Explorador já nesta pasta (ex.: atalho para Steam). */
   explorerInitialNav?: ExplorerNavState;
   /** Atalho de jogo da biblioteca Steam. */

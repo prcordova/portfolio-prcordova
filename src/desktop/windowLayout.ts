@@ -42,7 +42,9 @@ export function clampWindowRect(rect: Rect): Rect {
   return { x, y, w, h };
 }
 
-export function defaultWindowRect(preset: "explorer" | "pdf" | "markdown" | "recycle" | "personalize"): Rect {
+export function defaultWindowRect(
+  preset: "explorer" | "pdf" | "markdown" | "recycle" | "personalize" | "folder" | "textFile"
+): Rect {
   const { width: maxW, height: maxH } = getWorkAreaSize();
   const mobile = isMobileViewport();
 
@@ -56,6 +58,8 @@ export function defaultWindowRect(preset: "explorer" | "pdf" | "markdown" | "rec
     markdown: { x: 160, y: 90, w: Math.min(900, maxW - 24), h: Math.min(680, maxH - 16) },
     recycle: { x: 240, y: 140, w: Math.min(720, maxW - 24), h: Math.min(520, maxH - 16) },
     personalize: { x: 160, y: 70, w: Math.min(720, maxW - 24), h: Math.min(560, maxH - 16) },
+    folder: { x: 200, y: 120, w: Math.min(640, maxW - 24), h: Math.min(480, maxH - 16) },
+    textFile: { x: 220, y: 100, w: Math.min(560, maxW - 24), h: Math.min(420, maxH - 16) },
   };
 
   return clampWindowRect(presets[preset]);
