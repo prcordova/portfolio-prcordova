@@ -8,6 +8,12 @@ import {
   isDocumentosFolderId,
   isDocumentosMemberId,
 } from "./documentosFolder";
+import {
+  DEFAULT_USER_FILE_CONTENTS,
+  INDEX_HTML_ICON,
+  INDEX_HTML_ICON_ID,
+  repairUserFileIcon,
+} from "./desktopHtmlFiles";
 import { INITIAL_DESKTOP_ICONS, type DesktopIconModel } from "./desktopIcons";
 import { useDesktopClipboardStore } from "./desktopClipboardStore";
 import {
@@ -60,7 +66,15 @@ function normalizeIcons(icons: DesktopIconModel[]): DesktopIconModel[] {
     if (isCustomDesktopIcon(icon)) merged.push(icon);
   }
 
-  return merged;
+  if (!merged.some((i) => i.id === INDEX_HTML_ICON_ID)) {
+    merged.push(INDEX_HTML_ICON);
+  }
+
+  return merged.map(repairUserFileIcon);
+}
+
+function mergeUserFileContents(contents: Record<string, string> | undefined) {
+  return { ...DEFAULT_USER_FILE_CONTENTS, ...contents };
 }
 
 export function findNextFreeDesktopCell(icons: DesktopIconModel[]) {
@@ -119,7 +133,7 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
       trashedBuiltinIds: [],
       trashedCustom: [],
       sortBy: "name",
-      userFileContents: {},
+      userFileContents: { ...DEFAULT_USER_FILE_CONTENTS },
 
       getVisibleIcons: () => computeVisibleIcons(get()),
       getTrashedItems: () => listTrashedItems(get()),
@@ -502,7 +516,7 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
     }),
     {
       name: "portfolio-desktop-icons",
-      version: 4,
+      version: 5,
       partialize: (s) => ({
         icons: s.icons,
         trashedBuiltinIds: s.trashedBuiltinIds,
@@ -516,12 +530,15 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
         if (version < 4) {
           icons = normalizeIcons(icons);
         }
+        if (version < 5) {
+          icons = normalizeIcons(icons);
+        }
         return {
           icons,
           trashedBuiltinIds: raw.trashedBuiltinIds ?? [],
           trashedCustom: raw.trashedCustom ?? [],
           sortBy: raw.sortBy ?? "name",
-          userFileContents: raw.userFileContents ?? {},
+          userFileContents: mergeUserFileContents(raw.userFileContents),
         };
       },
     }

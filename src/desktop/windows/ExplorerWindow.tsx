@@ -9,6 +9,7 @@ import { handleExplorerImageContextAction } from "../explorerImageContext";
 import { finishExplorerShortcutDrag, startExplorerShortcutDrag } from "../explorerShortcutDrag";
 import type { DesktopIconModel } from "../desktopIcons";
 import { DOCUMENTOS_FOLDER_ID } from "../documentosFolder";
+import { isHtmlFileLabel } from "../desktopHtmlFiles";
 import { openDesktopIcon } from "../desktopIconActions";
 import { resolveDesktopIcon } from "../desktopIconResolve";
 import { useDesktopIconsStore } from "../desktopIconsStore";
@@ -90,9 +91,20 @@ function desktopIconToExplorerItem(
     openDesktopIcon(icon, open);
   };
 
+  const itemIcon: ExplorerItemIcon =
+    icon.icon === "game"
+      ? "game"
+      : isHtmlFileLabel(icon.label)
+        ? "html"
+        : icon.icon === "txt"
+          ? "txt"
+          : icon.icon === "folder" && (icon.windowType === "textFile" || icon.userFileId)
+            ? "txt"
+            : icon.icon;
+
   return {
     id: icon.id,
-    icon: icon.icon === "game" ? "game" : icon.icon,
+    icon: itemIcon,
     label: icon.label,
     hint: getIconLocationHint(icon),
     imageSrc: icon.thumbnailSrc,
@@ -727,12 +739,21 @@ function ExplorerFileRow({
       ? "pdf"
       : item.icon === "md"
         ? "md"
-        : item.icon === "app"
-          ? "app"
-          : item.icon === "game"
-            ? "game"
-            : "folder";
-  const opensOnSingleClick = item.icon === "pdf" || item.icon === "md" || item.icon === "game";
+        : item.icon === "txt"
+          ? "txt"
+          : item.icon === "html"
+            ? "html"
+            : item.icon === "app"
+              ? "app"
+              : item.icon === "game"
+                ? "game"
+                : "folder";
+  const opensOnSingleClick =
+    item.icon === "pdf" ||
+    item.icon === "md" ||
+    item.icon === "game" ||
+    item.icon === "txt" ||
+    item.icon === "html";
   const dragProps = item.shortcutDrag ? bindShortcutDrag(item.shortcutDrag) : null;
 
   return (
@@ -753,7 +774,7 @@ function ExplorerFileRow({
         dragProps && "cursor-grab active:cursor-grabbing"
       )}
       title={
-        item.icon === "pdf" || item.icon === "md"
+        item.icon === "pdf" || item.icon === "md" || item.icon === "txt" || item.icon === "html"
           ? "Clique para abrir"
           : item.shortcutDrag
             ? "Clique para ver · Arraste para fora da janela e solte na Área de Trabalho"

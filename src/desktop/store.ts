@@ -15,6 +15,7 @@ function rectForType(type: WindowType, opts?: Partial<AppWindow>): Rect {
   if (type === "personalize") return defaultWindowRect("personalize");
   if (type === "folder") return defaultWindowRect("folder");
   if (type === "textFile") return defaultWindowRect("textFile");
+  if (type === "htmlPreview") return defaultWindowRect("htmlPreview");
   return defaultWindowRect("recycle");
 }
 
@@ -85,7 +86,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
                   ? "Pasta"
                   : type === "textFile"
                     ? "Documento de texto"
-                    : "Lixeira"),
+                    : type === "htmlPreview"
+                      ? "Navegador"
+                      : "Lixeira"),
       icon:
         opts?.icon ??
         (type === "pdf"
@@ -98,7 +101,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
               ? "personalize"
               : type === "textFile"
                 ? "txt"
-                : "folder"),
+                : type === "htmlPreview"
+                  ? "html"
+                  : "folder"),
       rect: rectForType(type, opts),
       z,
       minimized: false,

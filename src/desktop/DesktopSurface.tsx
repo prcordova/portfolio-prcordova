@@ -15,7 +15,9 @@ import {
   Z_DESKTOP_MARQUEE,
   Z_DESKTOP_WELCOME,
 } from "./desktopConfig";
-import { desktopContextMenu, ICON_CONTEXT_MENU } from "./contextMenuItems";
+import { desktopContextMenu, iconContextMenu } from "./contextMenuItems";
+import { isHtmlFileLabel } from "./desktopHtmlFiles";
+import { openHtmlInBrowser } from "./desktopHtmlBrowser";
 import { useDesktopClipboardStore } from "./desktopClipboardStore";
 import { isDesktopShortcutDrag, openDesktopIcon, readDesktopShortcutDrag } from "./desktopIconActions";
 import { openIconFileLocation } from "./desktopOpenLocation";
@@ -261,7 +263,15 @@ export function DesktopSurface() {
       const targets = resolveSelection(icon.id);
 
       if (label === "Abrir") {
+        if (isHtmlFileLabel(icon.label)) {
+          openHtmlInBrowser(icon, open, "default");
+          return true;
+        }
         openIconWindow(icon);
+        return true;
+      }
+      if (label === "Abrir com Google") {
+        openHtmlInBrowser(icon, open, "google");
         return true;
       }
       if (label === "Abrir local do arquivo") {
@@ -750,7 +760,7 @@ export function DesktopSurface() {
                 setContextMenu({
                   x: e.clientX,
                   y: e.clientY,
-                  items: ICON_CONTEXT_MENU,
+                  items: iconContextMenu(icon.label),
                   onAction: (label) => handleIconMenuAction(label, icon),
                 });
               }}

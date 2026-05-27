@@ -8,6 +8,7 @@ import {
   PersonalizeWindow,
   RecycleBinWindow,
   TextFileWindow,
+  HtmlBrowserWindow,
 } from "./windows";
 
 export function WindowHost() {
@@ -29,6 +30,8 @@ export function WindowHost() {
             <ExplorerWindow windowId={w.id} />
           ) : w.type === "textFile" ? (
             <TextFileWindow windowId={w.id} />
+          ) : w.type === "htmlPreview" ? (
+            <HtmlBrowserWindow windowId={w.id} />
           ) : (
             <RecycleBinWindow />
           )}

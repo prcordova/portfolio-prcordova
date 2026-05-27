@@ -20,6 +20,15 @@ export function AppIcon({
     );
   }
 
+  if (kind === "html") {
+    return (
+      <svg width={s} height={s} viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" fill="#4285f4" />
+        <path fill="#fff" d="M7.5 12c0-2.2 1.8-4.5 4.5-4.5.9 0 1.7.3 2.4.7l-1 1.6a2.8 2.8 0 0 0-1.4-.4c-1.4 0-2.5 1.2-2.5 2.6s1.1 2.6 2.5 2.6c.8 0 1.5-.4 1.9-1h-1.9v-2h3.8c0 2.4-1.9 4.3-4.3 4.3-2.5 0-4.5-2-4.5-4.9Z" />
+      </svg>
+    );
+  }
+
   if (kind === "txt") {
     return (
       <svg width={s} height={s} viewBox="0 0 24 24" aria-hidden="true">

@@ -1,4 +1,5 @@
 import type { DesktopIconModel } from "./desktopIcons";
+import { isHtmlFileLabel } from "./desktopHtmlFiles";
 import { folderExplorerNav } from "./explorerNav";
 import type { AppWindow } from "./types";
 import { defaultWindowRect } from "./windowLayout";
@@ -30,12 +31,14 @@ function openFolderInExplorer(icon: DesktopIconModel, open: OpenWindow) {
 }
 
 export function openDesktopIcon(icon: DesktopIconModel, open: OpenWindow) {
-  if (icon.isUserFolder || icon.isDocumentosFolder || icon.windowType === "folder") {
-    openFolderInExplorer(icon, open);
-    return;
-  }
+  const isTextOrHtmlFile =
+    !icon.isUserFolder &&
+    (icon.windowType === "textFile" ||
+      icon.userFileId ||
+      icon.icon === "txt" ||
+      isHtmlFileLabel(icon.label));
 
-  if (icon.windowType === "textFile" || icon.userFileId) {
+  if (isTextOrHtmlFile) {
     open("textFile", {
       id: icon.windowId,
       title: icon.label,
@@ -43,6 +46,11 @@ export function openDesktopIcon(icon: DesktopIconModel, open: OpenWindow) {
       rect: defaultWindowRect("textFile"),
       payload: { userFileId: icon.userFileId ?? icon.id },
     });
+    return;
+  }
+
+  if (icon.isUserFolder || icon.isDocumentosFolder || icon.windowType === "folder") {
+    openFolderInExplorer(icon, open);
     return;
   }
 

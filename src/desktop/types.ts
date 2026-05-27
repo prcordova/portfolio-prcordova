@@ -5,9 +5,10 @@ export type WindowType =
   | "recycleBin"
   | "personalize"
   | "folder"
-  | "textFile";
+  | "textFile"
+  | "htmlPreview";
 
-export type WindowIcon = "folder" | "pdf" | "md" | "recycle" | "personalize" | "txt";
+export type WindowIcon = "folder" | "pdf" | "md" | "recycle" | "personalize" | "txt" | "html";
 
 export type WindowId = string;
 

@@ -1,4 +1,5 @@
 import { DESKTOP_SORT_LABELS, type DesktopSortBy } from "./desktopSort";
+import { isHtmlFileLabel, supportsOpenWithGoogle } from "./desktopHtmlFiles";
 
 export type ContextMenuItem =
   | { type: "item"; label: string; disabled?: boolean; submenu?: ContextMenuItem[] }
@@ -61,6 +62,19 @@ export const ICON_CONTEXT_MENU: ContextMenuItem[] = [
   { type: "separator" },
   { type: "item", label: "Propriedades", disabled: true },
 ];
+
+export function iconContextMenu(label: string): ContextMenuItem[] {
+  if (!isHtmlFileLabel(label)) return ICON_CONTEXT_MENU;
+
+  const items: ContextMenuItem[] = [];
+  for (const item of ICON_CONTEXT_MENU) {
+    items.push(item);
+    if (item.type === "item" && item.label === "Abrir" && supportsOpenWithGoogle(label)) {
+      items.push({ type: "item", label: "Abrir com Google" });
+    }
+  }
+  return items;
+}
 
 export function desktopContextMenu(pasteEnabled: boolean): ContextMenuItem[] {
   return DESKTOP_CONTEXT_MENU.map((item) => {

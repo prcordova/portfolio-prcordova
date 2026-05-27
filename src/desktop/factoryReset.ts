@@ -1,4 +1,5 @@
 import { DOCUMENTOS_NAV } from "./documentosFiles";
+import { DEFAULT_USER_FILE_CONTENTS } from "./desktopHtmlFiles";
 import { INITIAL_DESKTOP_ICONS } from "./desktopIcons";
 import { useDesktopIconsStore } from "./desktopIconsStore";
 import { DEFAULT_WALLPAPER, usePersonalizeStore } from "./personalizeStore";
@@ -38,6 +39,7 @@ export async function formatPc(): Promise<boolean> {
     icons: [...INITIAL_DESKTOP_ICONS],
     trashedBuiltinIds: [],
     trashedCustom: [],
+    userFileContents: { ...DEFAULT_USER_FILE_CONTENTS },
   });
 
   usePersonalizeStore.setState({
