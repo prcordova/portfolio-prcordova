@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useDesktopStore } from "./store";
 import { useUiStore } from "./uiStore";
 import { AppIcon } from "./icons";
@@ -20,11 +20,34 @@ export function Taskbar() {
 
   const [startOpen, setStartOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  const startButtonRef = useRef<HTMLButtonElement>(null);
+  const startMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
+
+  useEffect(() => {
+    if (!startOpen) return;
+
+    const closeIfOutside = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (startButtonRef.current?.contains(target) || startMenuRef.current?.contains(target)) return;
+      setStartOpen(false);
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setStartOpen(false);
+    };
+
+    document.addEventListener("pointerdown", closeIfOutside, true);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", closeIfOutside, true);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [startOpen]);
 
   const running = useMemo(() => windows.slice().sort((a, b) => a.z - b.z), [windows]);
 
@@ -35,6 +58,7 @@ export function Taskbar() {
     <div className="absolute bottom-0 left-0 right-0 z-[9999] h-11 border-t border-white/10 bg-black/55 backdrop-blur-[12px]">
       <div className="flex h-full items-center gap-1 px-2">
         <button
+          ref={startButtonRef}
           type="button"
           onClick={() => setStartOpen((v) => !v)}
           className={clsx(
@@ -98,7 +122,10 @@ export function Taskbar() {
       </div>
 
       {startOpen ? (
-        <div className="absolute bottom-11 left-2 right-2 max-w-[320px] overflow-hidden rounded-lg border border-white/12 bg-zinc-950/80 shadow-win backdrop-blur-[14px] sm:right-auto">
+        <div
+          ref={startMenuRef}
+          className="absolute bottom-11 left-2 right-2 max-w-[320px] overflow-hidden rounded-lg border border-white/12 bg-zinc-950/80 shadow-win backdrop-blur-[14px] sm:right-auto"
+        >
           <div className="border-b border-white/10 px-3 py-2 text-[12px] text-white/70">Pedro Cordova</div>
           <div className="p-2">
             <StartItem
