@@ -1,5 +1,4 @@
 import type { DesktopIconModel } from "./desktopIcons";
-import { DOCUMENTOS_FOLDER_ID } from "./documentosFolder";
 
 export const INDEX_HTML_ICON_ID = "index-html";
 export const INDEX_HTML_USER_FILE_ID = "builtin-index-html";
@@ -42,47 +41,10 @@ export const DEFAULT_INDEX_HTML = `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Meu site no portfólio</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      font-family: "Segoe UI", system-ui, sans-serif;
-      margin: 0;
-      min-height: 100vh;
-      padding: 2.5rem 1.5rem;
-      background: linear-gradient(160deg, #0f172a 0%, #1e293b 45%, #0f172a 100%);
-      color: #e2e8f0;
-    }
-    h1 {
-      font-size: clamp(1.75rem, 4vw, 2.5rem);
-      color: #38bdf8;
-      margin: 0 0 1rem;
-    }
-    p {
-      line-height: 1.65;
-      max-width: 40rem;
-      margin: 0 0 1rem;
-      color: #cbd5e1;
-    }
-    .tag {
-      display: inline-block;
-      padding: 0.25rem 0.65rem;
-      border-radius: 999px;
-      background: #334155;
-      font-size: 0.8rem;
-      color: #94a3b8;
-    }
-  </style>
+  <title>Portfólio</title>
 </head>
 <body>
-  <span class="tag">portfolio-desktop</span>
-  <h1>Olá, mundo!</h1>
-  <p>
-    Este HTML roda dentro do desktop simulado — como um site dentro do site.
-    Edite pelo duplo clique e use <strong>Abrir</strong> no menu de contexto para executar a página.
-  </p>
-  <p>Experimente mudar cores no <code>&lt;style&gt;</code> ou adicionar mais tags <code>h1</code> e <code>p</code>.</p>
+  <h1>Esse é meu portfólio</h1>
 </body>
 </html>`;
 
@@ -106,11 +68,27 @@ export const INDEX_HTML_ICON: DesktopIconModel = {
   windowTitle: "index.html",
   userItem: true,
   userFileId: INDEX_HTML_USER_FILE_ID,
-  parentId: DOCUMENTOS_FOLDER_ID,
+  parentId: null,
   createdAt: 1,
   modifiedAt: 1,
-  sizeKb: 2,
+  sizeKb: 1,
 };
+
+/** Garante index.html na área de trabalho (não dentro de pastas). */
+export function ensureIndexHtmlOnDesktop(icon: DesktopIconModel): DesktopIconModel {
+  if (icon.id !== INDEX_HTML_ICON_ID) return icon;
+  return {
+    ...INDEX_HTML_ICON,
+    ...icon,
+    parentId: null,
+    col: icon.parentId != null ? INDEX_HTML_ICON.col : icon.col,
+    row: icon.parentId != null ? INDEX_HTML_ICON.row : icon.row,
+    windowType: "textFile",
+    icon: "txt",
+    userFileId: INDEX_HTML_USER_FILE_ID,
+    isUserFolder: undefined,
+  };
+}
 
 export const DEFAULT_USER_FILE_CONTENTS: Record<string, string> = {
   [INDEX_HTML_USER_FILE_ID]: DEFAULT_INDEX_HTML,

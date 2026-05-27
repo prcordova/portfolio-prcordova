@@ -9,9 +9,12 @@ import {
   isDocumentosMemberId,
 } from "./documentosFolder";
 import {
+  DEFAULT_INDEX_HTML,
   DEFAULT_USER_FILE_CONTENTS,
   INDEX_HTML_ICON,
   INDEX_HTML_ICON_ID,
+  INDEX_HTML_USER_FILE_ID,
+  ensureIndexHtmlOnDesktop,
   repairUserFileIcon,
 } from "./desktopHtmlFiles";
 import { INITIAL_DESKTOP_ICONS, type DesktopIconModel } from "./desktopIcons";
@@ -70,7 +73,7 @@ function normalizeIcons(icons: DesktopIconModel[]): DesktopIconModel[] {
     merged.push(INDEX_HTML_ICON);
   }
 
-  return merged.map(repairUserFileIcon);
+  return merged.map((icon) => ensureIndexHtmlOnDesktop(repairUserFileIcon(icon)));
 }
 
 function mergeUserFileContents(contents: Record<string, string> | undefined) {
@@ -516,7 +519,7 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
     }),
     {
       name: "portfolio-desktop-icons",
-      version: 5,
+      version: 6,
       partialize: (s) => ({
         icons: s.icons,
         trashedBuiltinIds: s.trashedBuiltinIds,
@@ -533,12 +536,22 @@ export const useDesktopIconsStore = create<DesktopIconsState>()(
         if (version < 5) {
           icons = normalizeIcons(icons);
         }
+        if (version < 6) {
+          icons = normalizeIcons(icons);
+        }
+        const userFileContents = mergeUserFileContents(raw.userFileContents);
+        if (version < 6) {
+          const existing = raw.userFileContents?.[INDEX_HTML_USER_FILE_ID];
+          if (!existing?.trim() || existing.includes("Olá, mundo")) {
+            userFileContents[INDEX_HTML_USER_FILE_ID] = DEFAULT_INDEX_HTML;
+          }
+        }
         return {
           icons,
           trashedBuiltinIds: raw.trashedBuiltinIds ?? [],
           trashedCustom: raw.trashedCustom ?? [],
           sortBy: raw.sortBy ?? "name",
-          userFileContents: mergeUserFileContents(raw.userFileContents),
+          userFileContents,
         };
       },
     }
